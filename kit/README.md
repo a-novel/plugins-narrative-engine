@@ -121,7 +121,8 @@ which `plugin-kit check` applies.
 
 Each language is one document, `i18n/<language>.json`, in the
 [format of the contract](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#the-messages).
-English is the reference: every other language holds exactly its keys.
+English is the reference: every other language holds exactly its keys. The file is named after the
+canonical spelling of the language's BCP 47 tag: `fr-FR.json`, never `fr_FR.json` or `FR-fr.json`.
 
 ### A migration
 
@@ -155,8 +156,9 @@ The package installs `plugin-kit`, which runs in the folder of a plugin.
 
 `check` lists every problem under its file, and fails when it finds one. It runs in two stages:
 
-1. Every language holds the keys of English, and every manifest follows the rules of its format.
-   These are `checkMessages` and `checkManifest` of the contract, which a tool can
+1. Every language is named after its canonical BCP 47 tag and holds the keys of English, and every
+   manifest follows the rules of its format. These are `isCanonicalLanguageTag`, `checkMessages` and
+   `checkManifest` of the contract, which a tool can
    [call itself](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#checking-a-version).
    Only the current version reads its translation keys in the English messages: a past version was
    published with its own, so a key it names can leave. The styles of the `ui` folder keep

@@ -96,9 +96,124 @@ export interface Messages {
   messages: JsonObject;
 }
 
-// Keywords outside the dialect: the browser's validator lacks the first two, and validators
-// disagree on formats.
-const UNSUPPORTED_KEYWORDS = ["$dynamicRef", "$dynamicAnchor", "format"];
+// Keywords outside the dialect: the browser's validator lacks the dynamic keywords and applies the
+// recursive ones they replaced, validators disagree on formats, and the browser's validator still
+// applies the last three, which 2020-12 dropped.
+const UNSUPPORTED_KEYWORDS = [
+  "$dynamicRef",
+  "$dynamicAnchor",
+  "$recursiveRef",
+  "$recursiveAnchor",
+  "format",
+  "additionalItems",
+  "definitions",
+  "dependencies",
+];
+
+// The URI of the dialect, the one `$schema` a plugin schema may name.
+const DIALECT = "https://json-schema.org/draft/2020-12/schema";
+
+// The type names of JSON Schema.
+const TYPES = ["array", "boolean", "integer", "null", "number", "object", "string"];
+
+// A test of a keyword's value, and the value it takes.
+type Value = readonly [test: (value: Json) => boolean, description: string];
+
+const isSchema = (value: Json) => typeof value === "boolean" || isJsonObject(value);
+const isType = (value: Json) => typeof value === "string" && TYPES.includes(value);
+const isNames = (value: Json) =>
+  Array.isArray(value) && value.every((name) => typeof name === "string") && new Set(value).size === value.length;
+
+const ONE_SCHEMA: Value = [isSchema, "one schema, an object or a boolean"];
+const SCHEMA_LIST: Value = [
+  (value) => Array.isArray(value) && value.length > 0 && value.every(isSchema),
+  "a non-empty list of schemas, objects or booleans",
+];
+const SCHEMA_MAP: Value = [
+  (value) => isJsonObject(value) && Object.values(value).every(isSchema),
+  "an object of schemas, objects or booleans",
+];
+const ANY: Value = [() => true, "any value"];
+const LIST: Value = [Array.isArray, "a list"];
+const NUMBER: Value = [(value) => typeof value === "number", "a number"];
+const COUNT: Value = [
+  (value) => typeof value === "number" && Number.isInteger(value) && value >= 0,
+  "a non-negative integer",
+];
+const STRING: Value = [(value) => typeof value === "string", "a string"];
+const BOOLEAN: Value = [(value) => typeof value === "boolean", "a boolean"];
+const NAMES: Value = [isNames, "a list of distinct strings"];
+
+// The value JSON Schema 2020-12 gives each keyword of the dialect: the keywords that hold
+// subschemas, which the check walks, then the others, as the 2020-12 meta-schemas type them. The
+// registry checks the same table, but cannot compile a pattern: the kit alone checks that.
+const KEYWORD_VALUES = new Map(
+  Object.entries<Value>({
+    allOf: SCHEMA_LIST,
+    anyOf: SCHEMA_LIST,
+    oneOf: SCHEMA_LIST,
+    prefixItems: SCHEMA_LIST,
+    $defs: SCHEMA_MAP,
+    properties: SCHEMA_MAP,
+    patternProperties: [
+      (value) => isJsonObject(value) && Object.values(value).every(isSchema) && Object.keys(value).every(compiles),
+      "an object of schemas, objects or booleans, under patterns that compile as the hosts' validator compiles them",
+    ],
+    dependentSchemas: SCHEMA_MAP,
+    additionalProperties: ONE_SCHEMA,
+    contains: ONE_SCHEMA,
+    contentSchema: ONE_SCHEMA,
+    else: ONE_SCHEMA,
+    if: ONE_SCHEMA,
+    items: ONE_SCHEMA,
+    not: ONE_SCHEMA,
+    propertyNames: ONE_SCHEMA,
+    then: ONE_SCHEMA,
+    unevaluatedItems: ONE_SCHEMA,
+    unevaluatedProperties: ONE_SCHEMA,
+
+    type: [
+      (value) => isType(value) || (Array.isArray(value) && value.length > 0 && value.every(isType) && isNames(value)),
+      `one of ${TYPES.join(", ")}, or a non-empty list of distinct such names`,
+    ],
+    enum: LIST,
+    examples: LIST,
+    const: ANY,
+    default: ANY,
+    multipleOf: [(value) => typeof value === "number" && value > 0, "a number greater than 0"],
+    maximum: NUMBER,
+    exclusiveMaximum: NUMBER,
+    minimum: NUMBER,
+    exclusiveMinimum: NUMBER,
+    maxLength: COUNT,
+    minLength: COUNT,
+    maxItems: COUNT,
+    minItems: COUNT,
+    maxContains: COUNT,
+    minContains: COUNT,
+    maxProperties: COUNT,
+    minProperties: COUNT,
+    pattern: [
+      (value) => typeof value === "string" && compiles(value),
+      "a string that compiles as the hosts' validator compiles a pattern",
+    ],
+    uniqueItems: BOOLEAN,
+    deprecated: BOOLEAN,
+    readOnly: BOOLEAN,
+    writeOnly: BOOLEAN,
+    required: NAMES,
+    dependentRequired: [
+      (value) => isJsonObject(value) && Object.values(value).every(isNames),
+      "an object of lists of distinct strings",
+    ],
+    title: STRING,
+    description: STRING,
+    $comment: STRING,
+    contentEncoding: STRING,
+    contentMediaType: STRING,
+    $schema: [(value) => value === DIALECT, `"${DIALECT}"`],
+  })
+);
 
 // The path subset of an export and of a rule, as the manifest schema checks it.
 const PATH = new RegExp(manifestSchema.$defs.path.pattern, "u");
@@ -106,13 +221,38 @@ const PATH = new RegExp(manifestSchema.$defs.path.pattern, "u");
 // A checked path holds only names and `*` between its punctuation.
 const SEGMENT = /[^$.[\]]+/g;
 
+// A JSON Pointer a reference may hold: the characters a URI fragment carries unencoded, so no `%`,
+// where `~` only opens the escapes `~0` and `~1`. Every validator reads such a pointer alike: there
+// is nothing to decode, and the hosts' validator registers these characters as they are.
+const REFERENCE_POINTER = /^(?:\/(?:[A-Za-z0-9._!$&'()*+,;=:@?-]|~[01])*)*$/;
+
+// The grammar JSON Schema 2020-12 Core, section 8.2.2, sets for an `$anchor`. Such an anchor holds
+// nothing to decode, so two anchors name one subschema only when they are equal.
+const ANCHOR = /^[A-Za-z_][-A-Za-z0-9._]*$/;
+
+// The problem of a reference that names no subschema, or not in a spelling every validator reads.
+const REFUSED_REFERENCE =
+  'a reference is "#" followed by the "$anchor" or the JSON Pointer of a subschema, and a pointer holds ' +
+  'letters, digits and -._~!$&\'()*+,;=:@/? alone, with "~" only in "~0" and "~1".';
+
 /**
  * Lists what is wrong with a manifest, each problem opening with a JSON Pointer to its place. A
  * valid manifest lists nothing.
  *
- * A manifest has the shape of `manifest.schema.json`. Its schema stays inside the dialect every
- * validator reads alike: each `$ref` is local, and no subschema uses `$dynamicRef`,
- * `$dynamicAnchor` or `format`. The schema's `default` is valid against it. Every `title` and
+ * A manifest has the shape of `manifest.schema.json`. Its schema holds only finite numbers, the
+ * ones JSON writes, and stays inside the dialect every validator reads alike:
+ *
+ * - each keyword of the dialect holds the value JSON Schema 2020-12 gives it, and each pattern
+ *   compiles as the hosts' validator compiles it; any other keyword holds no object;
+ * - only the root names the dialect in `$schema`, and only the root holds an `$id` or an `id`;
+ * - each `$ref` names one of its subschemas;
+ * - each `$anchor` follows the grammar of JSON Schema 2020-12 Core, section 8.2.2, and no two
+ *   subschemas share one;
+ * - no subschema uses `$dynamicRef`, `$dynamicAnchor`, `$recursiveRef`, `$recursiveAnchor`,
+ *   `format` or the keywords 2020-12 dropped: `additionalItems`, `definitions` and `dependencies`.
+ *
+ * A subschema is what the schema keywords reach, never the content of a `default` or a member the
+ * dialect does not know. The schema's `default` is valid against it. Every `title` and
  * `description` of the schema and every export name is a key of the English messages. A rule whose
  * steps are addressed under the name of an export selects them as that export does, so one address
  * means one item.
@@ -127,23 +267,33 @@ export function checkManifest(manifest: unknown, english?: unknown): string[] {
   if (problems.length > 0) return problems;
 
   const { schema, exports, links } = manifest as Manifest;
+
+  // YAML reads `.inf`, `.nan` and a number past a double, such as `1e400`, as numbers JSON writes as
+  // `null`: the published schema would not be the one checked here.
+  const unwritten = listNonFinite(schema, ["schema"]);
+  if (unwritten.length > 0) {
+    return unwritten.map(
+      (at) => `${formatJsonPointer(at)}: a plugin schema holds finite numbers alone, which JSON writes.`
+    );
+  }
   const keys =
     english === undefined ? undefined : translationKeys(isJsonObject(english) ? english.messages : undefined);
   const isMissing = (key: Json | undefined) => keys !== undefined && !(typeof key === "string" && keys.has(key));
 
-  for (const [tokens, subschema] of listSubschemas(schema)) {
+  const subschemas = listSubschemas(schema);
+  problems.push(...checkReferences(schema, subschemas));
+
+  for (const [tokens, subschema] of subschemas) {
     const at = ["schema", ...tokens];
 
-    if (Object.hasOwn(subschema, "$ref") && !(typeof subschema.$ref === "string" && subschema.$ref.startsWith("#"))) {
-      problems.push(`${formatJsonPointer([...at, "$ref"])}: a reference stays inside the schema, starting with "#".`);
+    for (const [keyword, value] of Object.entries(subschema)) {
+      const problem = checkKeyword(keyword, value, tokens.length === 0);
+      if (problem !== undefined) problems.push(`${formatJsonPointer([...at, keyword])}: ${problem}`);
     }
-    for (const keyword of UNSUPPORTED_KEYWORDS) {
-      if (Object.hasOwn(subschema, keyword))
-        problems.push(`${formatJsonPointer([...at, keyword])}: a plugin schema cannot use "${keyword}".`);
-    }
+    // A title or a description that is no string is refused as a value of its keyword.
     for (const keyword of ["title", "description"]) {
-      if (Object.hasOwn(subschema, keyword) && isMissing(subschema[keyword]))
-        problems.push(missingKey([...at, keyword], subschema[keyword]));
+      const key = subschema[keyword];
+      if (typeof key === "string" && isMissing(key)) problems.push(missingKey([...at, keyword], key));
     }
   }
 
@@ -165,6 +315,114 @@ export function checkManifest(manifest: unknown, english?: unknown): string[] {
   }
 
   return [...problems, ...checkDefault(schema)];
+}
+
+/**
+ * Tells what is wrong with a keyword of a subschema and its value, if anything. Only the root of a
+ * schema names its dialect.
+ */
+function checkKeyword(keyword: string, value: Json, atRoot: boolean): string | undefined {
+  if (keyword === "$schema" && !atRoot) return 'only the root of a plugin schema takes a "$schema".';
+  if (UNSUPPORTED_KEYWORDS.includes(keyword)) return `a plugin schema cannot use "${keyword}".`;
+
+  const expected = KEYWORD_VALUES.get(keyword);
+  if (expected !== undefined) {
+    const [test, description] = expected;
+    return test(value) ? undefined : `"${keyword}" holds ${description}.`;
+  }
+
+  // The browser's validator walks an object under most other keywords as a schema, an unknown one
+  // included, where its `$anchor`, `$id` or `id` takes a walked one's place.
+  if (isJsonObject(value))
+    return `"${keyword}" cannot hold an object: only the keywords that hold subschemas, "default", "const" and "dependentRequired" do.`;
+
+  return undefined;
+}
+
+/**
+ * Tells whether a pattern compiles as the hosts' validator compiles it: an ECMAScript regular
+ * expression in Unicode mode.
+ */
+function compiles(pattern: string): boolean {
+  try {
+    new RegExp(pattern, "u");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Lists what lets a reference of a schema leave its subschemas, where a validator follows it to what
+ * this check never read. That is an `$id` or an `id` below the root, either of which moves the base
+ * the references resolve against, an `$anchor` outside the {@link ANCHOR} grammar or that an earlier
+ * subschema declares, and a reference that names no subschema.
+ */
+function checkReferences(schema: JsonObject, subschemas: [tokens: string[], subschema: JsonObject][]): string[] {
+  // A reference may name a boolean subschema, which `listSubschemas` leaves out. An empty object
+  // stands in for each boolean, so the walk lists its place and, holding no keyword, nothing below.
+  const places: JsonObject = JSON.parse(JSON.stringify(schema), (_, value: Json) =>
+    typeof value === "boolean" ? {} : value
+  );
+  const pointers = new Set(listSubschemas(places).map(([tokens]) => formatJsonPointer(tokens)));
+  const anchors = new Set<string>();
+  const problems: string[] = [];
+
+  // What the references resolve against: the base and the anchors.
+  for (const [tokens, subschema] of subschemas) {
+    const at = ["schema", ...tokens];
+
+    for (const keyword of ["$id", "id"]) {
+      if (tokens.length > 0 && Object.hasOwn(subschema, keyword)) {
+        problems.push(
+          `${formatJsonPointer([...at, keyword])}: only the root of a plugin schema takes an "${keyword}".`
+        );
+      }
+    }
+
+    if (!Object.hasOwn(subschema, "$anchor")) continue;
+    const anchor = subschema.$anchor;
+    const anchorAt = formatJsonPointer([...at, "$anchor"]);
+    if (typeof anchor !== "string" || !ANCHOR.test(anchor)) {
+      problems.push(
+        `${anchorAt}: an "$anchor" is a letter or "_" followed by letters, digits and -._ alone, ` +
+          "as JSON Schema 2020-12 Core, section 8.2.2, requires."
+      );
+    } else if (anchors.has(anchor)) {
+      problems.push(`${anchorAt}: an earlier subschema declares the "$anchor" ${JSON.stringify(anchor)}.`);
+    } else {
+      anchors.add(anchor);
+    }
+  }
+
+  for (const [tokens, subschema] of subschemas) {
+    if (Object.hasOwn(subschema, "$ref") && !namesSubschema(subschema.$ref, pointers, anchors))
+      problems.push(`${formatJsonPointer(["schema", ...tokens, "$ref"])}: ${REFUSED_REFERENCE}`);
+  }
+
+  return problems;
+}
+
+/**
+ * Tells whether a reference is `#` followed by one of `anchors`, or by one of `pointers` written as
+ * {@link REFERENCE_POINTER} allows. Such a pointer has one spelling, the one `formatJsonPointer`
+ * gives its tokens, so equal strings hold equal tokens. The empty pointer names the root.
+ */
+function namesSubschema(ref: Json | undefined, pointers: Set<string>, anchors: Set<string>): boolean {
+  if (typeof ref !== "string" || !ref.startsWith("#")) return false;
+
+  const fragment = ref.slice(1);
+  if (fragment !== "" && !fragment.startsWith("/")) return anchors.has(fragment);
+
+  return REFERENCE_POINTER.test(fragment) && pointers.has(fragment);
+}
+
+/** Lists the places of the numbers in a value that are not finite: the infinities and NaN. */
+function listNonFinite(value: Json, at: string[]): string[][] {
+  if (Array.isArray(value)) return value.flatMap((item, index) => listNonFinite(item, [...at, String(index)]));
+  if (isJsonObject(value)) return Object.entries(value).flatMap(([key, item]) => listNonFinite(item, [...at, key]));
+
+  return typeof value === "number" && !Number.isFinite(value) ? [at] : [];
 }
 
 /** Formats the problem of a translation key the English messages lack. */
@@ -209,6 +467,22 @@ export function checkMessages(english: Messages, language: unknown): string[] {
   for (const key of keys) if (!expected.has(key)) problems.push(`${pointerOf(key)}: English has no such key.`);
 
   return problems;
+}
+
+/**
+ * Tells whether a name is the canonical spelling of a BCP 47 language tag (RFC 5646), as
+ * `Intl.getCanonicalLocales` writes it after Unicode TS #35. Each language then has one name: `en`
+ * and `fr-FR` pass, while `EN`, `fr_FR` and the deprecated `iw` do not.
+ *
+ * A registry may still refuse a tag whose subtags it does not know, such as `xx`.
+ */
+export function isCanonicalLanguageTag(name: string): boolean {
+  try {
+    return Intl.getCanonicalLocales(name)[0] === name;
+  } catch {
+    // A string throws only a RangeError, when it is no tag at all.
+    return false;
+  }
 }
 
 /** Formats the JSON Pointer of a translation key in a language. */
