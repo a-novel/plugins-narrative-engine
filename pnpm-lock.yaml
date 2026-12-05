@@ -190,13 +190,13 @@ importers:
     devDependencies:
       '@a-novel-kit/nodelib-config':
         specifier: ^2.14.0
-        version: 2.16.1(@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)))(@eslint/config-helpers@0.7.0)(@eslint/js@10.0.1(eslint@10.16.0(jiti@2.7.0)))(@trivago/prettier-plugin-sort-imports@6.0.3(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)))(eslint@10.16.0(jiti@2.7.0))(estree-walker@3.0.3)(globals@17.15.0)(playwright@1.65.2)(prettier-plugin-css-order@2.2.0(postcss@8.5.34)(prettier@3.10.2))(prettier-plugin-packagejson@3.1.0(prettier@3.10.2))(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
+        version: 2.17.0(@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)))(@eslint/config-helpers@0.7.0)(@eslint/js@10.0.1(eslint@10.16.0(jiti@2.7.0)))(@trivago/prettier-plugin-sort-imports@6.0.3(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)))(eslint@10.16.0(jiti@2.7.0))(estree-walker@3.0.3)(globals@17.15.0)(playwright@1.65.2)(prettier-plugin-css-order@2.2.0(postcss@8.5.34)(prettier@3.10.2))(prettier-plugin-packagejson@3.1.0(prettier@3.10.2))(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
       '@a-novel-kit/nodelib-i18n':
         specifier: ^2.14.0
-        version: 2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel-kit/uikit':
         specifier: ^0.29.0
-        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel/plugins-narrative-engine-kit':
         specifier: workspace:*
         version: link:kit
@@ -274,16 +274,16 @@ importers:
     dependencies:
       '@a-novel-kit/nodelib-json':
         specifier: ^2.15.1
-        version: 2.16.1
+        version: 2.17.0
 
   kit:
     dependencies:
       '@a-novel-kit/nodelib-json':
         specifier: ^2.15.1
-        version: 2.16.1
+        version: 2.17.0
       '@a-novel-kit/nodelib-server':
         specifier: ^2.16.0
-        version: 2.16.1
+        version: 2.17.0
       '@a-novel-kit/uikit-fonts':
         specifier: ^0.29.0
         version: 0.29.1
@@ -307,7 +307,7 @@ importers:
     dependencies:
       '@a-novel-kit/uikit':
         specifier: ^0.29.0
-        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel/plugins-narrative-engine-kit':
         specifier: workspace:*
         version: link:../../kit
@@ -317,15 +317,15 @@ importers:
     devDependencies:
       '@a-novel-kit/nodelib-json':
         specifier: ^2.15.1
-        version: 2.16.1
+        version: 2.17.0
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
 
 packages:
 
-  '@a-novel-kit/nodelib-config@2.16.1':
-    resolution: {integrity: sha512-UMmDsJLWLdndWNwlMCROj1cJHU7jEePL0o7EXkVCqHMxFLRUjwP2Tpg6qugKXajxae4a9gg/F9270bqhraxMYQ==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-config/2.16.1/8863f7b0645152f120d981a159b9a8bcdabc260e}
+  '@a-novel-kit/nodelib-config@2.17.0':
+    resolution: {integrity: sha512-AMGvmvJOFcVIydMkYW/rDVfz0qDUK3zcMoM0H9CAzUW5lR5onR6JNz0knEqhXCo6p5gLqVaUZLaQzwXAvVRzIw==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-config/2.17.0/9537299ef1a534faa3724040b073c67ecfd6313a}
     engines: {node: '>=24.0.0', npm: '>=10.9.2'}
     hasBin: true
     peerDependencies:
@@ -333,46 +333,46 @@ packages:
       '@eslint/config-helpers': ^0.7.0
       '@eslint/js': ^10.0.1
       '@opentelemetry/api': ^1.10.0
-      '@storybook/addon-vitest': ^10.6.8
-      '@sveltejs/adapter-node': ^6.0.5
-      '@sveltejs/kit': ^3.4.0
-      '@trivago/prettier-plugin-sort-imports': ^6.0.2
-      '@types/node': ^26.6.6
-      '@vitest/browser-playwright': ^5.1.1
-      eslint: ^10.15.0
-      eslint-config-prettier: ^10.1.8
-      eslint-plugin-storybook: ^10.6.8
+      '@storybook/addon-vitest': ^11.0.1
+      '@sveltejs/adapter-node': ^6.0.6
+      '@sveltejs/kit': ^3.4.1
+      '@trivago/prettier-plugin-sort-imports': ^6.0.3
+      '@types/node': ^26.6.11
+      '@vitest/browser-playwright': ^5.1.2
+      eslint: ^10.16.0
+      eslint-config-prettier: ^10.1.9
+      eslint-plugin-storybook: ^11.0.1
       eslint-plugin-svelte: ^3.24.1
       estree-walker: ^3.0.3
-      globals: ^17.14.0
-      i18next-cli: ^1.95.1
+      globals: ^17.15.0
+      i18next-cli: ^1.96.1
       i18next-cli-plugin-svelte: ^2.5.0
-      playwright: ^1.65.1
+      playwright: ^1.65.2
       prettier: ^3.10.1
       prettier-plugin-css-order: ^2.2.0
       prettier-plugin-packagejson: ^2.5.20 || ^3.0.0
       prettier-plugin-sql: ^0.20.0
       prettier-plugin-svelte: ^4.2.0
-      storybook: ^10.6.8
-      svelte: ^5.59.1
+      storybook: ^11.0.1
+      svelte: ^5.60.0
       typescript: ^6.0.3
       typescript-eslint: ^8.74.0
-      vite: ^8.3.8
-      vitest: ^5.1.1
+      vite: ^8.4.1
+      vitest: ^5.1.2
 
-  '@a-novel-kit/nodelib-i18n@2.16.1':
-    resolution: {integrity: sha512-KilqPKznZlwYPQ43Sd8O+pa+RI6Bo9Ug0xpQnoeRXQsFrIMggTJ8pOmZIYh1N+N7K9ysnEk1xAF/fZkwvJ7y1g==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-i18n/2.16.1/4ab358918c48365a009a0834367ed6e05509fdf3}
+  '@a-novel-kit/nodelib-i18n@2.17.0':
+    resolution: {integrity: sha512-YT+vf8E2CexxkN5q7XZe+IAPH7YeSwbSoIo6qo8L+yOSYSx8kQdts/CBM1PIRkzdLgii5BwQIk83Z4yFLI5eyw==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-i18n/2.17.0/c34b131479ca8b1e3316c8e13b823b0503b20677}
     engines: {node: '>=24.0.0', npm: '>=10.9.2'}
     peerDependencies:
-      i18next: ^27.2.7
-      svelte: ^5.59.1
+      i18next: ^27.2.10
+      svelte: ^5.60.0
 
-  '@a-novel-kit/nodelib-json@2.16.1':
-    resolution: {integrity: sha512-KtXBV68MJ0dgvVTvQ27bhDBQP6k/thf/JnssH4rXInW2AmovR6fakmZciLtMVchG2EmBj/x1bSJoWWy04v468Q==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-json/2.16.1/71f6d0ebdb3537036b8d05bc1affd5dd95e04009}
+  '@a-novel-kit/nodelib-json@2.17.0':
+    resolution: {integrity: sha512-aFnUk5eiuAAAv0MD78ZvN1bTbH0aEcl0rGIvwNv0TdbHvuf8S/VB2sNRlT8sOW2mbwVp0d/L/7RU6T9FYoktXA==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-json/2.17.0/2bdf6bb4c64a3aaf01db3922d27d6d4967f390ae}
     engines: {node: '>=24.0.0', npm: '>=10.9.2'}
 
-  '@a-novel-kit/nodelib-server@2.16.1':
-    resolution: {integrity: sha512-KxfOEtBSROkPszegxh7K/OdS3V8MHMvnOebdnmkaQSmdyZ7Mt7tDEQpz4ioH/vmzC6Ikz+/9eVsgbk83FMIQIA==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-server/2.16.1/189465402283a902cf1152c2fee16ef6705b155b}
+  '@a-novel-kit/nodelib-server@2.17.0':
+    resolution: {integrity: sha512-dK5C9o6Eh49RABN6cvOINYMdzXUNx0ohIpc30VPjrQvT+mCD8zm4YI1ThB/8nL1qwLIxESQgiQGcK8IJHmw2jA==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/nodelib-server/2.17.0/87f4ce83b09a6e541c8cd3507568cff0ad39bc95}
     engines: {node: '>=24.0.0', npm: '>=10.9.2'}
     peerDependencies:
       '@opentelemetry/api': ^1.10.0
@@ -448,8 +448,8 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@cfworker/json-schema@4.1.6':
-    resolution: {integrity: sha512-YzVGTHXf4bzlyAL5KAvHYCdNbbt6zM5cYkAgxqxQPDQM6aZ4ShIIN5yJ+6q7YeonnevxT8k/LmD2tJi/jOiKkg==}
+  '@cfworker/json-schema@4.1.7':
+    resolution: {integrity: sha512-X/SpuO5UlfOsqkKSBKSlBUjp7oO22MspkhhqeaoU8aKOF6m8SR5Lue0kX/jujURN4xEvHa0ntWA2V3/DmXqN6w==}
 
   '@eslint-community/eslint-utils@4.10.1':
     resolution: {integrity: sha512-cuadcxVFE8sDK6iWJbs8Sn0av2Nrh2QSGQhVlBW9AaAHqHwjWsZHT8LJ4hFGPh7ASBV2deFdM7H/DPjulmh8rg==}
@@ -1594,7 +1594,7 @@ packages:
 
 snapshots:
 
-  '@a-novel-kit/nodelib-config@2.16.1(@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)))(@eslint/config-helpers@0.7.0)(@eslint/js@10.0.1(eslint@10.16.0(jiti@2.7.0)))(@trivago/prettier-plugin-sort-imports@6.0.3(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)))(eslint@10.16.0(jiti@2.7.0))(estree-walker@3.0.3)(globals@17.15.0)(playwright@1.65.2)(prettier-plugin-css-order@2.2.0(postcss@8.5.34)(prettier@3.10.2))(prettier-plugin-packagejson@3.1.0(prettier@3.10.2))(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)':
+  '@a-novel-kit/nodelib-config@2.17.0(@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)))(@eslint/config-helpers@0.7.0)(@eslint/js@10.0.1(eslint@10.16.0(jiti@2.7.0)))(@trivago/prettier-plugin-sort-imports@6.0.3(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)))(eslint@10.16.0(jiti@2.7.0))(estree-walker@3.0.3)(globals@17.15.0)(playwright@1.65.2)(prettier-plugin-css-order@2.2.0(postcss@8.5.34)(prettier@3.10.2))(prettier-plugin-packagejson@3.1.0(prettier@3.10.2))(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)':
     dependencies:
       '@eslint/compat': 2.1.1(eslint@10.16.0(jiti@2.7.0))
       '@eslint/config-helpers': 0.7.0
@@ -1618,24 +1618,24 @@ snapshots:
       vitest: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       yaml: 2.9.1
 
-  '@a-novel-kit/nodelib-i18n@2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
+  '@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
     dependencies:
       i18next: 27.2.10(typescript@6.0.3)
       svelte: 5.60.2(@typescript-eslint/types@8.74.0)
 
-  '@a-novel-kit/nodelib-json@2.16.1':
+  '@a-novel-kit/nodelib-json@2.17.0':
     dependencies:
-      '@cfworker/json-schema': 4.1.6
+      '@cfworker/json-schema': 4.1.7
 
-  '@a-novel-kit/nodelib-server@2.16.1': {}
+  '@a-novel-kit/nodelib-server@2.17.0': {}
 
   '@a-novel-kit/uikit-fonts@0.29.1': {}
 
   '@a-novel-kit/uikit-tokens@0.29.1': {}
 
-  '@a-novel-kit/uikit@0.29.1(@a-novel-kit/nodelib-i18n@2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
+  '@a-novel-kit/uikit@0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
     dependencies:
-      '@a-novel-kit/nodelib-i18n': 2.16.1(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+      '@a-novel-kit/nodelib-i18n': 2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel-kit/uikit-fonts': 0.29.1
       '@a-novel-kit/uikit-tokens': 0.29.1
       '@lucide/svelte': 1.87.0(svelte@5.60.2(@typescript-eslint/types@8.74.0))
@@ -1705,7 +1705,7 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@cfworker/json-schema@4.1.6': {}
+  '@cfworker/json-schema@4.1.7': {}
 
   '@eslint-community/eslint-utils@4.10.1(eslint@10.16.0(jiti@2.7.0))':
     dependencies:
