@@ -15,6 +15,7 @@ import {
   checkManifest,
   checkMessages,
   checkRules,
+  isCanonicalLanguageTag,
   upgrade,
 } from "@a-novel/plugins-narrative-engine-contract";
 
@@ -22,11 +23,12 @@ import {
  * Lists what is wrong with a plugin, each problem opening with the file it is in. A valid plugin
  * lists nothing.
  *
- * Every manifest and every language passes the checks of the contract, where only the current
- * version is held to the English translation keys, and the styles of the UI keep the token contract
- * of the UI kit. Then every fixture is valid against its own version, whose rules address each of
- * its steps and parts, and upgrades to the current one through the built migrations, where a step
- * may set content aside only when it enters a new major version.
+ * Every language is named after the canonical spelling of its BCP 47 tag. Every manifest and every
+ * language passes the checks of the contract, where only the current version is held to the
+ * English translation keys, and the styles of the UI keep the token contract of the UI kit. Then
+ * every fixture is valid against its own version, whose rules address each of its steps and parts,
+ * and upgrades to the current one through the built migrations, where a step may set content aside
+ * only when it enters a new major version.
  *
  * @throws When a migration does not build, when the plugin does not depend on the UI kit, or when
  *   the token contract check does not run.
@@ -59,14 +61,20 @@ function checkStyles({ path }: PluginFolder): string[] {
 }
 
 /**
- * Checks the languages of a plugin against English, and its manifests. Only the current version
- * reads its translation keys in the English messages: a past version was published with messages
- * the folder no longer holds.
+ * Checks the name of each language and its messages against English, then the manifests of a
+ * plugin. Only the current version reads its translation keys in the English messages: a past
+ * version was published with messages the folder no longer holds.
  */
 function checkFiles({ version: current, versions, languages }: PluginFolder): string[] {
   const english = languages.en as Messages | undefined;
   if (english === undefined) return ["i18n/en.json: a plugin needs its English messages."];
 
+  const misnamed = Object.keys(languages)
+    .filter((language) => !isCanonicalLanguageTag(language))
+    .map(
+      (language) =>
+        `i18n/${language}.json: a language file is named after the canonical spelling of its BCP 47 tag, such as "fr-FR".`
+    );
   const inLanguages = Object.entries(languages).flatMap(([language, messages]) =>
     checkMessages(english, messages).map((problem) => `i18n/${language}.json: ${problem}`)
   );
@@ -76,7 +84,7 @@ function checkFiles({ version: current, versions, languages }: PluginFolder): st
     )
   );
 
-  return [...inLanguages, ...inManifests];
+  return [...misnamed, ...inLanguages, ...inManifests];
 }
 
 /** Replays the fixtures of every version through the versions above it. */

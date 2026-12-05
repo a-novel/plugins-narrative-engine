@@ -95,17 +95,34 @@ that derive its dynamic links.
 }
 ```
 
-| Member                          | Rule                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `schema`                        | JSON Schema, draft 2020-12, without `format`, `$dynamicRef` or `$dynamicAnchor`                   |
-| `$ref`                          | Stays inside the schema: it starts with `#`                                                       |
-| `schema.default`                | Valid against the schema: it is the content of a new instance                                     |
-| `title`, `description`          | A translation key, in every subschema                                                             |
-| `exports.<name>`                | Letters, digits, `_` and `-`, starting with a letter: a link addresses an item as `<export>/<id>` |
-| `exports.<name>.name`           | A translation key                                                                                 |
-| `exports.<name>.select`         | `$`, then member names (`.beats`) and `[*]`: the subset of JSONPath the host evaluates            |
-| `exports.<name>.id` and `label` | A JSON Pointer inside each selected item. An item is exported when its `id` reads as a string     |
-| `links`                         | Optional: the rules, by the relationship of the dynamic links each one derives                    |
+| Member                               | Rule                                                                                                                                                                                                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `schema`                             | JSON Schema, draft 2020-12, without `format`, `$dynamicRef`, `$dynamicAnchor`, `$recursiveRef` or `$recursiveAnchor`, nor the `additionalItems`, `definitions` and `dependencies` 2020-12 dropped                                                         |
+| A number in `schema`                 | Finite, as JSON writes it, `default` and `const` included: YAML's `.inf`, `.nan` and a number past a double, such as `1e400`, are refused                                                                                                                 |
+| Keywords holding subschemas          | The shape 2020-12 gives them: a non-empty list for `allOf`, `anyOf`, `oneOf` and `prefixItems`, an object of schemas for `$defs`, `properties`, `patternProperties` and `dependentSchemas`, one schema for the others. A schema is an object or a boolean |
+| An object value                      | Only under a keyword that holds subschemas, `default`, `const` or `dependentRequired`                                                                                                                                                                     |
+| Other keywords of the dialect        | The type the 2020-12 meta-schemas give them, such as a type name or a list of distinct ones for `type`, a list of distinct strings for `required`, a non-negative integer for `minLength` and a number above 0 for `multipleOf`                           |
+| `pattern`, a `patternProperties` key | An ECMAScript regular expression that compiles in Unicode mode, as the hosts' validator compiles it. The registry cannot check it                                                                                                                         |
+| `$schema`                            | On the root alone, and only `https://json-schema.org/draft/2020-12/schema`                                                                                                                                                                                |
+| `$ref`                               | `#` followed by the `$anchor` (`#beat`) or the JSON Pointer (`#/$defs/beat`, `#` for the root) of a subschema                                                                                                                                             |
+| A `$ref`'s pointer                   | Letters, digits and `-._~!$&'()*+,;=:@/?` alone, with `~` only in `~0` and `~1`                                                                                                                                                                           |
+| `$id`, `id`                          | On the root alone: below it, either one moves the base a `$ref` resolves against                                                                                                                                                                          |
+| `$anchor`                            | A letter or `_`, then letters, digits and `-._` (JSON Schema 2020-12 Core, section 8.2.2), declared by one subschema at most                                                                                                                              |
+| `schema.default`                     | Valid against the schema: it is the content of a new instance                                                                                                                                                                                             |
+| `title`, `description`               | A translation key, in every subschema                                                                                                                                                                                                                     |
+| `exports.<name>`                     | Letters, digits, `_` and `-`, starting with a letter: a link addresses an item as `<export>/<id>`                                                                                                                                                         |
+| `exports.<name>.name`                | A translation key                                                                                                                                                                                                                                         |
+| `exports.<name>.select`              | `$`, then member names (`.beats`) and `[*]`: the subset of JSONPath the host evaluates                                                                                                                                                                    |
+| `exports.<name>.id` and `label`      | A JSON Pointer inside each selected item. An item is exported when its `id` reads as a string                                                                                                                                                             |
+| `links`                              | Optional: the rules, by the relationship of the dynamic links each one derives                                                                                                                                                                            |
+
+A subschema is what the schema keywords reach, such as `properties` and `$defs`, never the content
+of a `default` or a member the dialect does not know. A validator follows a `$ref` anywhere in the
+document, so a reference elsewhere reaches what the checks never read.
+
+A pointer that needs percent-encoding reads differently from one validator to the next, so no
+`$ref` reaches a subschema whose key holds another character. The hosts' validator reads an `id`
+as an `$id`.
 
 `[*]` reaches every item of an array and every member value of an object. The identifier of an item
 is what a link stores, so it must survive a reorder: an index would not.
@@ -171,7 +188,9 @@ them, as `exports.beats` here.
 }
 ```
 
-English is the reference: every other language holds exactly its keys.
+English is the reference: every other language holds exactly its keys. A language is named after
+the canonical spelling of its BCP 47 tag, so each one has one name: `en` and `fr-FR`, never `EN` or
+`fr_FR`. `isCanonicalLanguageTag` tells whether a name is one.
 
 ### Checking a version
 
