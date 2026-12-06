@@ -193,10 +193,10 @@ importers:
         version: 2.17.0(@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)))(@eslint/config-helpers@0.7.0)(@eslint/js@10.0.1(eslint@10.16.0(jiti@2.7.0)))(@trivago/prettier-plugin-sort-imports@6.0.3(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(eslint-config-prettier@10.1.9(eslint@10.16.0(jiti@2.7.0)))(eslint@10.16.0(jiti@2.7.0))(estree-walker@3.0.3)(globals@17.15.0)(playwright@1.65.2)(prettier-plugin-css-order@2.2.0(postcss@8.5.34)(prettier@3.10.2))(prettier-plugin-packagejson@3.1.0(prettier@3.10.2))(prettier-plugin-svelte@4.2.0(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(prettier@3.10.2)(svelte@5.60.2(@typescript-eslint/types@8.74.0))(typescript-eslint@8.74.0(eslint@10.16.0(jiti@2.7.0))(typescript@6.0.3))(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))(vitest@5.1.2)
       '@a-novel-kit/nodelib-i18n':
         specifier: ^2.14.0
-        version: 2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel-kit/uikit':
         specifier: ^0.29.0
-        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 0.29.2(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel/plugins-narrative-engine-kit':
         specifier: workspace:*
         version: link:kit
@@ -232,7 +232,7 @@ importers:
         version: 17.15.0
       i18next:
         specifier: ^27.2.3
-        version: 27.2.10(typescript@6.0.3)
+        version: 27.2.11(typescript@6.0.3)
       jiti:
         specifier: ^2.6.1
         version: 2.7.0
@@ -286,10 +286,10 @@ importers:
         version: 2.17.0
       '@a-novel-kit/uikit-fonts':
         specifier: ^0.29.0
-        version: 0.29.1
+        version: 0.29.2
       '@a-novel-kit/uikit-tokens':
         specifier: ^0.29.0
-        version: 0.29.1
+        version: 0.29.2
       '@a-novel/plugins-narrative-engine-contract':
         specifier: workspace:*
         version: link:../contract
@@ -307,7 +307,7 @@ importers:
     dependencies:
       '@a-novel-kit/uikit':
         specifier: ^0.29.0
-        version: 0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+        version: 0.29.2(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
       '@a-novel/plugins-narrative-engine-kit':
         specifier: workspace:*
         version: link:../../kit
@@ -384,19 +384,19 @@ packages:
       '@opentelemetry/resources': ^3.1.1
       '@opentelemetry/sdk-trace': ^3.1.1
 
-  '@a-novel-kit/uikit-fonts@0.29.1':
-    resolution: {integrity: sha512-DWApd7YcQBiIzyVDQoPicoLbCz8G+OdMyRctYP8ssa3nCaikecFzvNGvkeNihu3hHx7/rWcYSGi9V+oFTN4U+Q==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit-fonts/0.29.1/8a8382cfaddfa5d218e2a72fddd4b298c032452a}
+  '@a-novel-kit/uikit-fonts@0.29.2':
+    resolution: {integrity: sha512-haZBnOExmnQLpO4SVicnrLB9C/gVg18NPuDc4tT9nsSqtxtPVcagTAEy+HNElhJLwJLPLmVPstm81jPiIKXOnA==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit-fonts/0.29.2/da27b30fbcb800a96ee87a80a19ebfbff5ea9179}
 
-  '@a-novel-kit/uikit-tokens@0.29.1':
-    resolution: {integrity: sha512-nXEkHAjUVFzzs0rh+OIXkXK+g5tADLEXUSE4t5vHa64Eg9LGKTcTmFiZPjiPZoK/wdXLfbXiJOjWhe5+3QGq8Q==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit-tokens/0.29.1/342a3f03f4bf41d06a5f4c947dc9596b49524b95}
+  '@a-novel-kit/uikit-tokens@0.29.2':
+    resolution: {integrity: sha512-vK5S54gXVWdGNz34cZvMq210mmfKztswtx7jl+MSMCCT/zA2lx9VAOWjiPiefwEUf+hIEDNDzlHZ09ONUn8tag==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit-tokens/0.29.2/016877c982fd43d92a845aaeda3b727a97b8483f}
     hasBin: true
 
-  '@a-novel-kit/uikit@0.29.1':
-    resolution: {integrity: sha512-Q/9VGRVZVKlp4xAnDJVglX3ol5azFRcWQ7x+jN3vEXYlEZrpXKYm8g08ebJaiIWxdrLh5VM4S3OolYdSO65jXw==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit/0.29.1/8d9eae151aef59642bd754ad1533afc782b73ed5}
+  '@a-novel-kit/uikit@0.29.2':
+    resolution: {integrity: sha512-9ABk3vhXLvPsw1WukQcko+SJ7V9MJtXbeaV7DO48Llc92V5RPa9FAES54cNcSsJSvf8v9jrtxpV88oPEDZyWWw==, tarball: https://npm.pkg.github.com/download/@a-novel-kit/uikit/0.29.2/c1be9317bd504884f32762b8b3ebc8b6ff1c8b67}
     peerDependencies:
-      '@a-novel-kit/nodelib-i18n': ^2.15.1
-      i18next: ^27.2.4
-      svelte: ^5.59.1
+      '@a-novel-kit/nodelib-i18n': ^2.16.1
+      i18next: ^27.2.10
+      svelte: ^5.59.2
 
   '@babel/code-frame@7.29.17':
     resolution: {integrity: sha512-IdlVpcDeoDATtN2cfmnVk0A4XJKhu7SlpGuSaiOFdko09YC1MD07WokWUSEdw5R2o4o8VObX2LzViQW6VXnzkA==}
@@ -1027,8 +1027,8 @@ packages:
   flat-cache@6.1.23:
     resolution: {integrity: sha512-f++BY9pTk+983xK1FLzlLpmM0i0z+jHmx3QESGkURMXujQZz1k5wzwX6hjnQ8goaD0B+sYnDK1yZ6MTyZfUaqA==}
 
-  flatted@3.5.1:
-    resolution: {integrity: sha512-qzp88St5qssOkS6hnWEvsFqE6SGoQtamMc6ghNo2s2idGn3rvHl/mdmLKQr5egZeVcqHfVCXtPoY+DP0flzPTg==}
+  flatted@3.6.1:
+    resolution: {integrity: sha512-y+dSAAo8rcx1/R6Z3XbZkNN2bou7nx+EhemVqSpklBZdLCxJbtCG4WnuGXrDanpFht8umbN0+4BLlf8wtDoLhg==}
 
   fsevents@2.3.3:
     resolution: {integrity: sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw==}
@@ -1056,8 +1056,8 @@ packages:
   hookified@2.2.0:
     resolution: {integrity: sha512-p/LgFzRN5FeoD3DLS6bkUapeye6E4SI6yJs6KetENd18S+FBthqYq2amJUWpt5z0EQwwHemidjY5OqJGEKm5uA==}
 
-  i18next@27.2.10:
-    resolution: {integrity: sha512-v2hQPOZ4yvfhK5CNyXevVjneTX85rDxgTKSV96tftmp89yrF1MEFIDV0i6jYKEnzR3lnWDe62HktDFy6624/UQ==}
+  i18next@27.2.11:
+    resolution: {integrity: sha512-eVp93JFGHkDvTGnshSzDC+R3Vj1xx4F1Zj8q18CDbt9jeh/chIpKMTQ9Ho8oQTs0gJfJRkQtySk/eUVD2PsooQ==}
     engines: {node: '>=22'}
     peerDependencies:
       typescript: ^5 || ^6 || ^7
@@ -1618,9 +1618,9 @@ snapshots:
       vitest: 5.1.2(@types/node@26.6.11)(@vitest/browser-playwright@5.1.2)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(vite@8.4.1(@types/node@26.6.11)(jiti@2.7.0)(yaml@2.9.1))
       yaml: 2.9.1
 
-  '@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
+  '@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
     dependencies:
-      i18next: 27.2.10(typescript@6.0.3)
+      i18next: 27.2.11(typescript@6.0.3)
       svelte: 5.60.2(@typescript-eslint/types@8.74.0)
 
   '@a-novel-kit/nodelib-json@2.17.0':
@@ -1629,17 +1629,17 @@ snapshots:
 
   '@a-novel-kit/nodelib-server@2.17.0': {}
 
-  '@a-novel-kit/uikit-fonts@0.29.1': {}
+  '@a-novel-kit/uikit-fonts@0.29.2': {}
 
-  '@a-novel-kit/uikit-tokens@0.29.1': {}
+  '@a-novel-kit/uikit-tokens@0.29.2': {}
 
-  '@a-novel-kit/uikit@0.29.1(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
+  '@a-novel-kit/uikit@0.29.2(@a-novel-kit/nodelib-i18n@2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0)))(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))':
     dependencies:
-      '@a-novel-kit/nodelib-i18n': 2.17.0(i18next@27.2.10(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
-      '@a-novel-kit/uikit-fonts': 0.29.1
-      '@a-novel-kit/uikit-tokens': 0.29.1
+      '@a-novel-kit/nodelib-i18n': 2.17.0(i18next@27.2.11(typescript@6.0.3))(svelte@5.60.2(@typescript-eslint/types@8.74.0))
+      '@a-novel-kit/uikit-fonts': 0.29.2
+      '@a-novel-kit/uikit-tokens': 0.29.2
       '@lucide/svelte': 1.87.0(svelte@5.60.2(@typescript-eslint/types@8.74.0))
-      i18next: 27.2.10(typescript@6.0.3)
+      i18next: 27.2.11(typescript@6.0.3)
       svelte: 5.60.2(@typescript-eslint/types@8.74.0)
 
   '@babel/code-frame@7.29.17':
@@ -2064,7 +2064,7 @@ snapshots:
     dependencies:
       '@vitest/utils': 5.1.2
       fflate: 0.8.3
-      flatted: 3.5.1
+      flatted: 3.6.1
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.0
@@ -2261,10 +2261,10 @@ snapshots:
   flat-cache@6.1.23:
     dependencies:
       cacheable: 2.5.0
-      flatted: 3.5.1
+      flatted: 3.6.1
       hookified: 1.15.1
 
-  flatted@3.5.1: {}
+  flatted@3.6.1: {}
 
   fsevents@2.3.3:
     optional: true
@@ -2285,7 +2285,7 @@ snapshots:
 
   hookified@2.2.0: {}
 
-  i18next@27.2.10(typescript@6.0.3):
+  i18next@27.2.11(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
 
