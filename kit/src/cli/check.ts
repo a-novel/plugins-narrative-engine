@@ -62,7 +62,7 @@ function checkStyles({ path }: PluginFolder): string[] {
  * Checks the languages of a version against its English, then its manifest, whose translation keys
  * read in that English. Each version keeps the messages it was published with.
  */
-function checkFiles({ version, manifest, languages }: PluginVersion): string[] {
+export function checkFiles({ version, manifest, languages }: PluginVersion): string[] {
   const english = languages.en as Messages | undefined;
   if (english === undefined) return [`i18n/${version}/en.json: a version needs its English messages.`];
 

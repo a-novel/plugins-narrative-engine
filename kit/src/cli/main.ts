@@ -3,8 +3,10 @@
 import { build, writeBuild } from "./build.js";
 import { check } from "./check.js";
 import { readPlugin } from "./folder.js";
+import { sendMessages } from "./messages.js";
 import { preview } from "./preview.js";
-import { publish, readApiKey } from "./publish.js";
+import { API_KEY_VARIABLE, publish, readApiKey } from "./publish.js";
+import { signAgain } from "./signAgain.js";
 
 import { basename } from "node:path";
 import { parseArgs } from "node:util";
@@ -17,7 +19,11 @@ const USAGE = `Usage, from the folder of a plugin:
   plugin-kit check
   plugin-kit build
   plugin-kit preview [--port <port>] [--host <address>]
-  plugin-kit publish --url <url> [--prerelease <identifiers>]`;
+  plugin-kit publish --url <registry> [--prerelease <identifiers>]
+  plugin-kit messages --url <registry> [--version <version>]
+  plugin-kit sign-again --url <registry> --cutoff <instant>`;
+
+const COMMANDS = ["check", "build", "preview", "publish", "messages", "sign-again"];
 
 /** Runs the command the arguments name, and returns what to tell the developer. */
 async function run(): Promise<string> {
@@ -26,12 +32,14 @@ async function run(): Promise<string> {
     options: {
       url: { type: "string" },
       prerelease: { type: "string" },
+      version: { type: "string" },
+      cutoff: { type: "string" },
       port: { type: "string" },
       host: { type: "string" },
     },
   });
   const [command] = positionals;
-  if (positionals.length !== 1 || !["check", "build", "preview", "publish"].includes(command!)) throw new Error(USAGE);
+  if (positionals.length !== 1 || !COMMANDS.includes(command!)) throw new Error(USAGE);
 
   const plugin = readPlugin(process.cwd());
   const current = `${plugin.name}@${plugin.version}`;
@@ -64,10 +72,30 @@ async function run(): Promise<string> {
     return `${current} passes every check.`;
   }
 
-  if (values.url === undefined) throw new Error(USAGE);
+  const { url, prerelease, version, cutoff } = values;
+  if (url === undefined) throw new Error(USAGE);
   const apiKey = readApiKey(process.env);
-  const { version, published } = await publish(plugin, { url: values.url, prerelease: values.prerelease, apiKey });
-  return `${plugin.name}@${version} ${published ? "is published" : "was already published"}.`;
+
+  if (command === "messages") {
+    const languages = await sendMessages(plugin, { url, version, apiKey });
+    return `${plugin.name}@${version ?? plugin.version} holds the languages of its folder: ${languages.join(", ")}.`;
+  }
+
+  if (command === "sign-again") {
+    if (cutoff === undefined) throw new Error(USAGE);
+    if (apiKey === undefined) throw new Error(`${API_KEY_VARIABLE} holds the key that signs again, and it is unset.`);
+
+    const { signed, prereleases, late } = await signAgain(plugin, { url, cutoff, apiKey });
+    const list = (versions: string[]) => (versions.length > 0 ? versions.join(", ") : "none");
+    return [
+      `Signed again the releases of ${plugin.name}: ${list(signed)}.`,
+      `Left out its prereleases: ${list(prereleases)}.`,
+      `Left out its releases published at or after ${cutoff}: ${list(late)}.`,
+    ].join("\n");
+  }
+
+  const published = await publish(plugin, { url, prerelease, apiKey });
+  return `${plugin.name}@${published.version} ${published.published ? "is published" : "was already published"}.`;
 }
 
 try {
