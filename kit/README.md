@@ -48,12 +48,13 @@ scenes-composer/
 ├── migrations/1.1.0.ts      optional: the migration to that version
 ├── fixtures/1.0.0/*.json    sample contents of that version
 ├── ui/index.ts              the UI module of the current version
-└── i18n/en.json             one file per language, English at least
+└── i18n/1.0.0/en.json       the languages of that version, English at least
 ```
 
-The highest version among the manifests is the current version: the UI and the languages belong to
-it. Releasing a version adds a manifest and leaves the earlier ones as they are, since instances
-still pin them.
+The highest version among the manifests is the current version: the UI belongs to it. Releasing a
+version adds a manifest and leaves the earlier ones as they are, since instances still pin them.
+Each version keeps its own languages, the current one included, so the translations of a published
+version can still change.
 
 ### The UI module
 
@@ -119,9 +120,11 @@ which `plugin-kit check` applies.
 
 ### The messages
 
-Each language is one document, `i18n/<language>.json`, in the
+Each language of a version is one document, `i18n/<version>/<language>.json`, in the
 [format of the contract](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#the-messages).
-English is the reference: every other language holds exactly its keys.
+The English of the version is the reference: every other language of that version holds exactly
+its keys. A new version starts from a copy of the languages of the version before it. The build,
+the preview and `publish` read those of the current version.
 
 ### A migration
 
@@ -155,11 +158,11 @@ The package installs `plugin-kit`, which runs in the folder of a plugin.
 
 `check` lists every problem under its file, and fails when it finds one. It runs in two stages:
 
-1. Every language holds the keys of English, and every manifest follows the rules of its format.
-   These are `checkMessages` and `checkManifest` of the contract, which a tool can
+1. Every language of a version holds the keys of that version's English, and every manifest follows
+   the rules of its format, its translation keys read in its own English. These are
+   `checkMessages` and `checkManifest` of the contract, which a tool can
    [call itself](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#checking-a-version).
-   Only the current version reads its translation keys in the English messages: a past version was
-   published with its own, so a key it names can leave. The styles of the `ui` folder keep
+   The styles of the `ui` folder keep
    [uikit's token contract](#the-styles), which the check of the plugin's own tokens package
    verifies (`uikit-token-contract`).
 2. Every fixture is valid against the schema of its own version, and the rules of that version

@@ -70,7 +70,7 @@ describe("publish", () => {
       },
       ui: expect.stringContaining("export"),
       migration: expect.stringContaining("migrated"),
-      languages: plugin.languages,
+      languages: plugin.versions.at(-1)!.languages,
     });
   });
 
@@ -84,7 +84,9 @@ describe("publish", () => {
 
   it("leaves the migration and its digest out of a version that has none", async () => {
     const apiKey = makeApiKey();
-    const plugin = readPlugin(copySample({ migrations: null, fixtures: null, "versions/1.0.0.yaml": null }));
+    const plugin = readPlugin(
+      copySample({ migrations: null, fixtures: null, "versions/1.0.0.yaml": null, "i18n/1.0.0": null })
+    );
     await publish(plugin, { url, apiKey: readApiKey({ [API_KEY_VARIABLE]: apiKey.pem }) });
 
     const { body } = requests[0]!;
@@ -181,7 +183,7 @@ describe("publish", () => {
   });
 
   it("sends nothing when the plugin fails a check", async () => {
-    const plugin = readPlugin(copySample({ "fixtures/1.1.0/outline.json": "[]", "i18n/fr.json": null }));
+    const plugin = readPlugin(copySample({ "fixtures/1.1.0/outline.json": "[]", "i18n/1.1.0/fr.json": null }));
 
     await expect(publish(plugin, { url })).rejects.toThrow(
       new Error('fixtures/1.1.0/outline.json: /: Instance type "array" is invalid. Expected "object".')

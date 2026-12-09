@@ -1,7 +1,7 @@
 import type { Content } from "./content.ts";
 
 /** Messages are the translations of the plugin in one language: the `messages` of its file. */
-export type Messages = (typeof import("../i18n/en.json"))["messages"];
+export type Messages = (typeof import("../i18n/1.0.0/en.json"))["messages"];
 
 type Presets = Messages["presets"];
 

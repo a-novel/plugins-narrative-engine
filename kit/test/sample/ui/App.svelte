@@ -9,7 +9,7 @@
   let { host: hostProp }: { host: Host } = $props();
   // The host is the same for the life of a mount.
   const host = untrack(() => hostProp);
-  const messages = host.messages as (typeof import("../i18n/en.json"))["messages"];
+  const messages = host.messages as (typeof import("../i18n/1.1.0/en.json"))["messages"];
 
   let beats = $state.raw<Beat[]>([]);
 

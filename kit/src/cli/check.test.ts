@@ -9,6 +9,12 @@ import { describe, expect, it } from "vitest";
 
 const read = (file: string) => readFileSync(join(SAMPLE, file), "utf8");
 
+/** The languages of a new version, copied from the version before it as a release starts them. */
+const translated = (version: string) => ({
+  [`i18n/${version}/en.json`]: read("i18n/1.1.0/en.json"),
+  [`i18n/${version}/fr.json`]: read("i18n/1.1.0/fr.json"),
+});
+
 /** Checks a copy of the sample plugin with files replaced, added or removed. */
 const checkWith = (files: Record<string, string | null>) => check(readPlugin(copySample(files)));
 
@@ -23,7 +29,9 @@ describe("check", () => {
   });
 
   it("passes a plugin without a migration or a fixture", async () => {
-    expect(await checkWith({ migrations: null, fixtures: null, "versions/1.0.0.yaml": null })).toEqual([]);
+    expect(
+      await checkWith({ migrations: null, fixtures: null, "versions/1.0.0.yaml": null, "i18n/1.0.0": null })
+    ).toEqual([]);
   });
 
   describe("the styles of the UI", () => {
@@ -45,30 +53,51 @@ describe("check", () => {
   });
 
   describe("the manifests and the languages", () => {
-    it("needs the English messages", async () => {
-      expect(await checkWith({ "i18n/en.json": null })).toEqual(["i18n/en.json: a plugin needs its English messages."]);
+    it("needs the English messages of every version", async () => {
+      expect(await checkWith({ "i18n/1.0.0/en.json": null })).toEqual([
+        "i18n/1.0.0/en.json: a version needs its English messages.",
+      ]);
     });
 
     it("lists the problems of every language and every manifest under their file", async () => {
       const problems = await checkWith({
-        "i18n/en.json": read("i18n/en.json").replace('"title": "Sample"', '"title": ""'),
-        "i18n/fr.json": read("i18n/fr.json").replace('"add": "Ajouter le temps fort"', '"more": "Plus"'),
+        "i18n/1.1.0/en.json": read("i18n/1.1.0/en.json").replace('"title": "Sample"', '"title": ""'),
+        "i18n/1.1.0/fr.json": read("i18n/1.1.0/fr.json").replace('"add": "Ajouter le temps fort"', '"more": "Plus"'),
         "versions/1.0.0.yaml": read("versions/1.0.0.yaml").replace("default: []", "default: {}"),
         "versions/1.1.0.yaml": read("versions/1.1.0.yaml").replace("name: exports.beats", "name: exports.scenes"),
       });
 
       expect(problems).toEqual([
-        "i18n/en.json: /title: a language needs a non-empty title.",
-        "i18n/fr.json: /messages/add: the translation is missing.",
-        "i18n/fr.json: /messages/more: English has no such key.",
         'versions/1.0.0.yaml: /schema/default: Instance type "object" is invalid. Expected "array".',
+        "i18n/1.1.0/en.json: /title: a language needs a non-empty title.",
+        "i18n/1.1.0/fr.json: /messages/add: the translation is missing.",
+        "i18n/1.1.0/fr.json: /messages/more: English has no such key.",
         'versions/1.1.0.yaml: /exports/beats/name: "exports.scenes" is not a key of the English messages.',
       ]);
     });
 
-    it("lets a past version name a translation key English no longer has", async () => {
+    it("holds a past version to its own English", async () => {
       const problems = await checkWith({
+        "i18n/1.0.0/fr.json": read("i18n/1.0.0/fr.json").replace(',\n    "add": "Ajouter le temps fort"', ""),
         "versions/1.0.0.yaml": read("versions/1.0.0.yaml").replace("name: exports.beats", "name: exports.scenes"),
+      });
+
+      expect(problems).toEqual([
+        "i18n/1.0.0/fr.json: /messages/add: the translation is missing.",
+        'versions/1.0.0.yaml: /exports/beats/name: "exports.scenes" is not a key of the English messages.',
+      ]);
+    });
+
+    it("lets a later version drop a translation key a past version names", async () => {
+      const english = JSON.parse(read("i18n/1.0.0/en.json")) as { messages: Record<string, unknown> };
+      const french = JSON.parse(read("i18n/1.0.0/fr.json")) as { messages: Record<string, unknown> };
+      english.messages.outline = "Outline";
+      french.messages.outline = "Plan";
+
+      const problems = await checkWith({
+        "i18n/1.0.0/en.json": JSON.stringify(english),
+        "i18n/1.0.0/fr.json": JSON.stringify(french),
+        "versions/1.0.0.yaml": read("versions/1.0.0.yaml").replace("title: schema.title", "title: outline"),
       });
 
       expect(problems).toEqual([]);
@@ -111,6 +140,8 @@ describe("check", () => {
       const problems = await checkWith({
         "versions/1.1.0.yaml": null,
         "versions/2.0.0.yaml": read("versions/1.1.0.yaml"),
+        ...translated("2.0.0"),
+        "i18n/1.1.0": null,
         "migrations/1.1.0.ts": null,
         "migrations/2.0.0.ts": lossy,
         "fixtures/1.1.0": null,
@@ -124,6 +155,8 @@ describe("check", () => {
       const problems = await checkWith({
         "versions/2.0.0.yaml": read("versions/1.1.0.yaml"),
         "versions/2.1.0.yaml": read("versions/1.1.0.yaml"),
+        ...translated("2.0.0"),
+        ...translated("2.1.0"),
         "migrations/2.1.0.ts": lossy,
       });
 
@@ -244,6 +277,7 @@ describe("check", () => {
       ].join("\n");
       const problems = await checkWith({
         "versions/1.2.0.yaml": keyed,
+        ...translated("1.2.0"),
         "fixtures/1.2.0/keyed.json": '{ "beats": { "opening": { "id": "opening" } } }',
       });
 
@@ -256,6 +290,7 @@ describe("check", () => {
       const [ruleless] = manifest.split("links:");
       const problems = await checkWith({
         "versions/1.2.0.yaml": ruleless!,
+        ...translated("1.2.0"),
         "fixtures/1.1.0/twice.json": twice,
         "fixtures/1.2.0/twice.json": twice,
       });

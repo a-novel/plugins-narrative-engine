@@ -80,7 +80,8 @@ export async function publish(plugin: PluginFolder, { url, prerelease, apiKey }:
 
   const version = prerelease === undefined ? plugin.version : `${plugin.version}-${prerelease}`;
   const { ui, migrations } = await build(plugin, version);
-  const { schema, exports, links } = plugin.versions.at(-1)!.manifest as Manifest;
+  const { manifest, languages } = plugin.versions.at(-1)!;
+  const { schema, exports, links } = manifest as Manifest;
   const migration = migrations[plugin.version];
   // The proof covers both modules byte for byte, as the registry stores and serves them
   // (a-novel/.github#617). JSON leaves out an undefined member, so a version without a migration
@@ -101,7 +102,7 @@ export async function publish(plugin: PluginFolder, { url, prerelease, apiKey }:
     links,
     ui,
     migration,
-    languages: plugin.languages,
+    languages,
     proof,
   });
 
