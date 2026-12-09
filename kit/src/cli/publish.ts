@@ -1,6 +1,7 @@
 import { build } from "./build.js";
 import { check } from "./check.js";
 import type { PluginFolder } from "./folder.js";
+import { refusal, send } from "./send.js";
 
 import { createHash } from "node:crypto";
 
@@ -26,7 +27,7 @@ export interface ApiKey {
 
 /** PublishOptions say where a plugin version goes, and under which version. */
 export interface PublishOptions {
-  /** The URL of the registry route that takes a plugin version. */
+  /** The address of the registry, which the paths of its routes follow. */
   url: string;
   /**
    * Prerelease identifiers, as `dev.1`. The plugin is then published as `<version>-dev.1`, for the
@@ -69,7 +70,7 @@ export function readApiKey(environment: NodeJS.ProcessEnv): ApiKey | undefined {
 
 /**
  * Publishes the current version of a plugin: checks the plugin, builds it under the version it
- * publishes, then sends the whole version in one request.
+ * publishes, then sends the whole version in one request, which waits out the rate of the registry.
  *
  * @throws When the plugin fails a check, with every problem. When the registry refuses the version,
  *   with the status and the body of its answer. When the registry does not answer.
@@ -106,24 +107,15 @@ export async function publish(plugin: PluginFolder, { url, prerelease, apiKey }:
     proof,
   });
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(apiKey && { authorization: `Bearer ${apiKey.signRequest(body, "narrative:plugin:publish")}` }),
-    },
-    body,
-  }).catch((error: Error) => {
-    // fetch says only that it failed. Its cause says why, as a refused connection.
-    const reason = error.cause instanceof Error ? error.cause.message : error.message;
-    throw new Error(`The registry does not answer at ${url}: ${reason}`, { cause: error });
-  });
-  const answer = await response.text();
-
+  const answer = await send(
+    url,
+    { method: "POST", path: "/v1/plugin/version", scope: "narrative:plugin:publish", body },
+    apiKey
+  );
   // A registry answers 409 for a version it holds.
-  if (!response.ok && response.status !== 409) throw new Error(`The registry answered ${response.status}: ${answer}`);
+  if (!answer.ok && answer.status !== 409) throw refusal(answer);
 
-  return { version, published: response.ok };
+  return { version, published: answer.ok };
 }
 
 /** The lowercase hex SHA-256 of a module, a string counting as its UTF-8 bytes. */
