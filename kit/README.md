@@ -149,12 +149,14 @@ what proves an upgrade: `plugin-kit check` carries each one to the current versi
 
 The package installs `plugin-kit`, which runs in the folder of a plugin.
 
-| Command                          | What it does                                                             |
-| -------------------------------- | ------------------------------------------------------------------------ |
-| `plugin-kit check`               | Checks the manifests, the languages and the styles, then every fixture   |
-| `plugin-kit build`               | Writes `dist/ui.js` and one `dist/migrations/<version>.js` per migration |
-| `plugin-kit preview`             | Serves a page that mounts the plugin as a host does, to look at it       |
-| `plugin-kit publish --url <url>` | Checks and builds the plugin, then sends its current version             |
+| Command                                                      | What it does                                                             |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| `plugin-kit check`                                           | Checks the manifests, the languages and the styles, then every fixture   |
+| `plugin-kit build`                                           | Writes `dist/ui.js` and one `dist/migrations/<version>.js` per migration |
+| `plugin-kit preview`                                         | Serves a page that mounts the plugin as a host does, to look at it       |
+| `plugin-kit publish --url <registry>`                        | Checks and builds the plugin, then sends its current version             |
+| `plugin-kit messages --url <registry> [--version <version>]` | Sends the languages of a published version again                         |
+| `plugin-kit sign-again --url <registry> --cutoff <instant>`  | Signs the releases published before the cutoff again, with a new key     |
 
 `check` lists every problem under its file, and fails when it finds one. It runs in two stages:
 
@@ -199,7 +201,12 @@ plugin-kit preview --port 5300 --host 127.0.0.1
 - **`--host` names the address to listen on,** the machine alone by default. Without `--port`, the
   server takes the first free port from 5173.
 
-`publish` sends the current version in one `POST` request:
+`publish`, `messages` and `sign-again` call the registry at `--url`, its address, which the paths of
+its routes follow, as `/v1/plugin/version`. A registry that answers 429 to a key sending too fast
+gives the seconds to wait in `Retry-After`: a command waits them, then sends the request again,
+three times at most.
+
+`publish` sends the current version in one `POST` request to `/v1/plugin/version`:
 
 ```json
 {
@@ -233,8 +240,7 @@ key by the JWK thumbprint of its public half:
   before it loads the modules.
 - **The request token** goes as the bearer token. It lives five minutes and carries the SHA-256 of
   the body, proof included, so its signature covers what is published as well as who publishes it.
-  It names the permission of the route in `scope`, `narrative:plugin:publish`, without which the
-  registry refuses it.
+  It names the permission of the route in `scope`, without which the registry refuses it.
 
 The command reads the variable before it checks or builds anything:
 
@@ -246,6 +252,50 @@ The command reads the variable before it checks or builds anything:
 
 A registry that refuses a token answers 401, without saying why. No message of the command quotes
 the key.
+
+`messages` sends every language of a published version again, from the folder of that version, in
+one `PUT` request to `/v1/plugin/version/messages`. A corrected translation thus reaches writers
+without a new version, and the proof of the version, which covers its modules alone, stays valid.
+`--version` names a past version, the current one by default. The command first checks each
+language of the version against its English, and the translation keys of its manifest against that
+English, and sends nothing when one fails. The registry keeps a language a request leaves out, so
+the command sends them all each time. It reads `PLUGIN_PUBLISH_PRIVATE_KEY` as `publish` does.
+
+```json
+{
+  "plugin": "scenes-composer",
+  "version": "1.0.0",
+  "languages": { "en": { "title": "", "description": "", "messages": {} } }
+}
+```
+
+The registry orders the writes of a version's translations by the `iat` of their request tokens,
+the publish included, and answers 409 to a token signed no later than the last write, in the same
+second too. The command then waits for the next second, signs the request again and sends it once
+more. A second 409 fails the command: someone wrote the translations later.
+
+`sign-again` signs the releases of the plugin again with the key `PLUGIN_PUBLISH_PRIVATE_KEY` holds,
+which it needs. It reads every version the registry holds from `/v1/plugin/versions/checksums`,
+page after page, keyed by plugin and version, since a version published during the read can repeat
+on the next page. It signs a new proof for each release of the plugin published before `--cutoff`,
+an RFC 3339 instant, from the digests of the modules the registry stores, and sends the proofs in
+batches of 100 to `/v1/plugin/versions/proofs`. It prints what it left out: the prereleases, and
+the releases published at or after the cutoff. A key that leaked is replaced this way: the runbook
+chooses the cutoff.
+
+Each command's request token names the permission of its route in `scope`:
+
+| Route                               | Permission                        |
+| ----------------------------------- | --------------------------------- |
+| `POST /v1/plugin/version`           | `narrative:plugin:publish`        |
+| `PUT /v1/plugin/version/messages`   | `narrative:plugin:messages:write` |
+| `GET /v1/plugin/versions/checksums` | `narrative:plugin:checksums:read` |
+| `PUT /v1/plugin/versions/proofs`    | `narrative:plugin:proofs:write`   |
+
+The private key lives in the `release` environment of this repository alone, so both commands run
+from the `registry` workflow, started by hand from `master`: its `command` input picks one, `plugin`
+the plugin (every plugin when empty), `version` the version for `messages`, which needs a plugin,
+and `cutoff` the instant for `sign-again`.
 
 ### Testing a plugin
 
