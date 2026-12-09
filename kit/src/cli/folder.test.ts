@@ -10,13 +10,15 @@ import { describe, expect, it, onTestFinished } from "vitest";
 const manifest = readFileSync(join(SAMPLE, "versions/1.1.0.yaml"), "utf8");
 
 describe("readPlugin", () => {
-  it("reads the name, the versions and the languages of a plugin folder", () => {
+  it("reads the name and the versions of a plugin folder, each with its languages", () => {
     const plugin = readPlugin(SAMPLE);
 
     expect(plugin).toMatchObject({ path: SAMPLE, name: "sample", version: "1.1.0" });
-    expect(Object.keys(plugin.languages)).toEqual(["en", "fr"]);
-    expect(plugin.languages.fr).toMatchObject({ title: "Exemple" });
 
+    const languages = {
+      en: expect.objectContaining({ title: "Sample" }),
+      fr: expect.objectContaining({ title: "Exemple" }),
+    };
     const beats = [
       { id: "opening", title: "Opening" },
       { id: "midpoint", title: "Midpoint" },
@@ -26,6 +28,7 @@ describe("readPlugin", () => {
         version: "1.0.0",
         manifest: expect.objectContaining({ manifest: 1, exports: expect.any(Object) }),
         fixtures: { "fixtures/1.0.0/outline.json": beats },
+        languages,
       },
       {
         version: "1.1.0",
@@ -35,6 +38,7 @@ describe("readPlugin", () => {
           "fixtures/1.1.0/outline.json": { beats },
           "fixtures/1.1.0/scenes.json": { beats: expect.any(Array) },
         },
+        languages,
       },
     ]);
   });
@@ -46,10 +50,12 @@ describe("readPlugin", () => {
     expect(plugin.version).toBe("1.10.0");
   });
 
-  it("reads a plugin without a migration or a fixture", () => {
-    const plugin = readPlugin(copySample({ migrations: null, fixtures: null, "versions/1.0.0.yaml": null }));
+  it("reads a plugin without a migration, a fixture or a language", () => {
+    const plugin = readPlugin(
+      copySample({ migrations: null, fixtures: null, i18n: null, "versions/1.0.0.yaml": null })
+    );
 
-    expect(plugin.versions).toEqual([{ version: "1.1.0", manifest: expect.any(Object), fixtures: {} }]);
+    expect(plugin.versions).toEqual([{ version: "1.1.0", manifest: expect.any(Object), fixtures: {}, languages: {} }]);
   });
 
   const refused: [name: string, files: Record<string, string | null>, error: string][] = [
@@ -84,6 +90,17 @@ describe("readPlugin", () => {
       { "fixtures/1.1.0/notes.txt": "" },
       "fixtures/1.1.0/notes.txt: expected a .json file.",
     ],
+    [
+      "languages of a version without a manifest",
+      { "i18n/0.9.0/en.json": "{}" },
+      "i18n/0.9.0: no manifest declares this version.",
+    ],
+    [
+      "a language outside the folder of a version",
+      { "i18n/en.json": "{}" },
+      "i18n/en.json: no manifest declares this version.",
+    ],
+    ["a language that is not JSON", { "i18n/1.1.0/notes.txt": "" }, "i18n/1.1.0/notes.txt: expected a .json file."],
   ];
 
   it.each(refused)("refuses %s", (_, files, error) => {
@@ -92,7 +109,7 @@ describe("readPlugin", () => {
 
   it.each([
     ["a manifest", "versions/1.1.0.yaml", "schema: [unclosed"],
-    ["a language", "i18n/fr.json", "{"],
+    ["a language", "i18n/1.0.0/fr.json", "{"],
   ])("names %s that cannot be parsed", (_, file, text) => {
     expect(() => readPlugin(copySample({ [file]: text }))).toThrow(new RegExp(`^${file}: .`));
   });

@@ -15,6 +15,8 @@ export interface PluginVersion {
   migration?: string;
   /** The sample contents of the version, by their path from the plugin folder. */
   fixtures: Record<string, Json>;
+  /** The parsed language files of the version, by language. Nothing has checked them yet. */
+  languages: Record<string, unknown>;
 }
 
 /** A PluginFolder is what the folder of a plugin holds, read once for every command. */
@@ -27,16 +29,14 @@ export interface PluginFolder {
   version: string;
   /** Every released version, oldest first. */
   versions: PluginVersion[];
-  /** The parsed language files, by language. Nothing has checked them yet. */
-  languages: Record<string, unknown>;
 }
 
 // A version is three numbers without a leading zero, as semantic versioning writes a release.
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 /**
- * Reads the folder of a plugin: its manifests, migrations, fixtures and languages. The UI stays on
- * disk for the build.
+ * Reads the folder of a plugin: the manifest, the migration, the fixtures and the languages of each
+ * version. The UI stays on disk for the build.
  *
  * @throws When the folder holds no manifest, when a file is not where the layout expects it, and
  *   when a file cannot be parsed.
@@ -53,7 +53,8 @@ export function readPlugin(path: string): PluginFolder {
 
   const migrations = names(path, "migrations", ".ts");
   const fixtures = names(path, "fixtures", "");
-  for (const [directory, entries] of Object.entries({ migrations, fixtures })) {
+  const i18n = names(path, "i18n", "");
+  for (const [directory, entries] of Object.entries({ migrations, fixtures, i18n })) {
     const unknown = entries.find((version) => !released.includes(version));
     if (unknown !== undefined) throw new Error(`${directory}/${unknown}: no manifest declares this version.`);
   }
@@ -63,11 +64,12 @@ export function readPlugin(path: string): PluginFolder {
     manifest: read(path, `versions/${version}.yaml`, parseYaml),
     ...(migrations.includes(version) && { migration: `migrations/${version}.ts` }),
     fixtures: files(path, `fixtures/${version}`),
+    languages: Object.fromEntries(
+      Object.entries(files(path, `i18n/${version}`)).map(([file, messages]) => [basename(file, ".json"), messages])
+    ),
   }));
 
-  const languages = Object.entries(files(path, "i18n")).map(([file, messages]) => [basename(file, ".json"), messages]);
-
-  return { path, name: basename(path), version: current, versions, languages: Object.fromEntries(languages) };
+  return { path, name: basename(path), version: current, versions };
 }
 
 /**

@@ -117,8 +117,8 @@ const SEGMENT = /[^$.[\]]+/g;
  * steps are addressed under the name of an export selects them as that export does, so one address
  * means one item.
  *
- * Omit `english` for the manifest of a past version, whose messages are gone: its translation keys
- * are then left unchecked.
+ * Omit `english` to leave the translation keys unchecked, for a caller that does not hold the
+ * messages of the version.
  */
 export function checkManifest(manifest: unknown, english?: unknown): string[] {
   const problems = validateJson(manifestSchema, manifest as Json).map(

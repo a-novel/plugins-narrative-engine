@@ -34,7 +34,7 @@ const folder = (name: string) => fileURLToPath(new URL(`./${name}`, import.meta.
 export default async function setup(project: TestProject): Promise<void> {
   const plugin = readPlugin(folder("sample"));
   const current = plugin.versions.at(-1)!;
-  const overlays = { path: folder("overlays"), name: "overlays", version: "1.0.0", versions: [], languages: {} };
+  const overlays = { path: folder("overlays"), name: "overlays", version: "1.0.0", versions: [] };
 
   // A registry serves production builds, as the command makes them whatever NODE_ENV says.
   const environment = process.env.NODE_ENV;
@@ -50,7 +50,7 @@ export default async function setup(project: TestProject): Promise<void> {
   project.provide("sample", {
     manifest: current.manifest as Manifest,
     content: Object.values(current.fixtures)[0]!,
-    languages: plugin.languages as Record<string, Messages>,
+    languages: current.languages as Record<string, Messages>,
     ui,
     prerelease,
   });

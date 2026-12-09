@@ -46,12 +46,13 @@ async function run(): Promise<string> {
       port: values.port ? Number(values.port) : undefined,
       host: values.host,
     });
-    const starts = Object.keys(plugin.versions.at(-1)!.fixtures).map((file) => basename(file, ".json"));
+    const { fixtures, languages } = plugin.versions.at(-1)!;
+    const starts = Object.keys(fixtures).map((file) => basename(file, ".json"));
 
     // The page shows the plugin alone, so the command names what its address takes.
     return [
       `Previewing ${current} at ${server.resolvedUrls!.local[0]}`,
-      `  ?locale=<${Object.keys(plugin.languages).join("|")}>`,
+      `  ?locale=<${Object.keys(languages).join("|")}>`,
       `  ?content=<${starts.join("|")}>, the schema default without it`,
       "  ?reset forgets what the plugin saved for that start",
     ].join("\n");

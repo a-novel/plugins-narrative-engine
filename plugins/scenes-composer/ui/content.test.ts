@@ -1,4 +1,4 @@
-import english from "../i18n/en.json" with { type: "json" };
+import english from "../i18n/1.0.0/en.json" with { type: "json" };
 import { countingIds, largeContent, serialize } from "./content.fixture.ts";
 import type { Beat, Content, Dialogue, Layer, LoglineCell, NotesCell, Scene, ScriptCell } from "./content.ts";
 import { MANIFEST } from "./manifest.fixture.ts";
