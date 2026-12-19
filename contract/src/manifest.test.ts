@@ -5,6 +5,7 @@ import {
   checkManifest,
   checkMessages,
   checkRules,
+  isCanonicalLanguageTag,
   listDynamicLinks,
   listExports,
 } from "./manifest.js";
@@ -201,14 +202,302 @@ describe("checkManifest", () => {
     ]);
   });
 
-  it.each(["#", "#/$defs/beat", "#beat"])("accepts the local reference %s", (ref) => {
-    expect(check(["/schema/$defs/beat/$anchor", "beat"], ["/schema/properties/first", { $ref: ref }])).toEqual([]);
+  // Whole schemas, written as JSON so the registry's tests can hold the same cases. Each one passes,
+  // or is refused at the places listed, from the root of the schema. The test gives a schema without
+  // a default an empty one, which reaches no keyword below the root.
+  const schemas: [name: string, schema: string, refusedAt: string[]][] = [
+    ["the root", '{"properties": {"x": {"$ref": "#"}}}', []],
+    [
+      "a definition by its pointer",
+      '{"properties": {"x": {"$ref": "#/$defs/name"}}, "$defs": {"name": {"type": "string"}}}',
+      [],
+    ],
+    [
+      "a nested subschema by its pointer",
+      '{"properties": {"x": {"$ref": "#/properties/y/items"}, "y": {"type": "array", "items": {"type": "string"}}}}',
+      [],
+    ],
+    [
+      "a subschema by its $anchor",
+      '{"properties": {"x": {"$ref": "#name"}}, "$defs": {"n": {"$anchor": "name", "type": "string"}}}',
+      [],
+    ],
+    [
+      "every character an $anchor takes",
+      '{"properties": {"x": {"$ref": "#_aZ09-._"}}, "$defs": {"n": {"$anchor": "_aZ09-._"}}}',
+      [],
+    ],
+    [
+      "tokens escaped with ~0 and ~1",
+      '{"properties": {"x": {"$ref": "#/$defs/a~1b~0c"}}, "$defs": {"a/b~c": {"type": "string"}}}',
+      [],
+    ],
+    [
+      "every character a fragment carries unencoded",
+      `{"properties": {"x": {"$ref": "#/$defs/aZ09-._!$&'()*+,;=:@?"}}, "$defs": {"aZ09-._!$&'()*+,;=:@?": {}}}`,
+      [],
+    ],
+    ["a property named id", '{"properties": {"id": {"type": "string"}, "x": {"$ref": "#/properties/id"}}}', []],
+    [
+      "an $id and an id on the root",
+      '{"$id": "https://example.com/s.json", "id": "https://example.com/s.json", "properties": {"x": {"$ref": "#"}}}',
+      [],
+    ],
+    [
+      "an $id and an id on the root that are no strings",
+      '{"$id": 5, "id": null, "properties": {"x": {"$ref": "#"}}}',
+      [],
+    ],
+    [
+      "an item of a list by its index",
+      '{"properties": {"x": {"$ref": "#/allOf/0"}}, "allOf": [{"type": "object"}]}',
+      [],
+    ],
+    ["a tilde then a one", '{"properties": {"x": {"$ref": "#/$defs/~01"}}, "$defs": {"~1": {}}}', []],
+    ["a boolean subschema", '{"properties": {"x": {"$ref": "#/$defs/t"}}, "$defs": {"t": true}}', []],
+    ["a boolean in a list", '{"properties": {"x": {"$ref": "#/anyOf/1"}}, "anyOf": [{"type": "object"}, false]}', []],
+    [
+      "objects under default, const and dependentRequired",
+      '{"properties": {"x": {"default": {"a": 1}, "const": {"a": 1}, "dependentRequired": {"a": ["b"]}}}}',
+      [],
+    ],
+    ["objects in a list of examples", '{"properties": {"x": {"examples": [{"$anchor": "beat"}]}}}', []],
+    [
+      "booleans in every shape",
+      '{"properties": {"x": {"allOf": [true], "properties": {"a": false}, "not": false}}}',
+      [],
+    ],
+    [
+      "identifiers and anchors inside a value",
+      '{"properties": {"x": {"const": {"$id": "a.json", "id": "a.json", "$anchor": "n"}}}, "$defs": {"n": {"$anchor": "n"}}}',
+      [],
+    ],
+    [
+      "a member the dialect does not know",
+      '{"properties": {"x": {"$ref": "#/foo"}}, "foo": {"type": "string", "format": "email"}}',
+      ["/properties/x/$ref", "/foo"],
+    ],
+    [
+      "a remote schema behind such a member",
+      '{"properties": {"x": {"$ref": "#/foo"}}, "foo": {"$ref": "https://example.com/s.json"}}',
+      ["/properties/x/$ref", "/foo"],
+    ],
+    [
+      "the default",
+      '{"properties": {"x": {"$ref": "#/default"}}, "default": {"type": "string", "format": "email"}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "a missing definition",
+      '{"properties": {"x": {"$ref": "#/$defs/missing"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "a map of subschemas",
+      '{"properties": {"x": {"$ref": "#/$defs"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    ["a list of subschemas", '{"properties": {"x": {"$ref": "#/allOf"}}, "allOf": [{}]}', ["/properties/x/$ref"]],
+    [
+      "an index with a leading zero",
+      '{"properties": {"x": {"$ref": "#/allOf/01"}}, "allOf": [{}]}',
+      ["/properties/x/$ref"],
+    ],
+    ["a negative zero index", '{"properties": {"x": {"$ref": "#/allOf/-0"}}, "allOf": [{}]}', ["/properties/x/$ref"]],
+    [
+      "a boolean outside a subschema",
+      '{"properties": {"x": {"$ref": "#/properties/y/uniqueItems"}, "y": {"type": "array", "uniqueItems": true}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "an empty last token",
+      '{"properties": {"x": {"$ref": "#/$defs/name/"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    ["a remote schema", '{"properties": {"x": {"$ref": "https://example.com/s.json"}}}', ["/properties/x/$ref"]],
+    [
+      "another document",
+      '{"properties": {"x": {"$ref": "s.json#/$defs/name"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    ["a reference that is no string", '{"properties": {"x": {"$ref": 5}}}', ["/properties/x/$ref"]],
+    ["an anchor no subschema declares", '{"properties": {"x": {"$ref": "#missing"}}}', ["/properties/x/$ref"]],
+    [
+      "an anchor inside a value",
+      '{"properties": {"x": {"$ref": "#hidden", "const": {"$anchor": "hidden"}}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "a percent-encoded pointer",
+      '{"properties": {"x": {"$ref": "#/%24defs/name"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "an encoded slash",
+      '{"properties": {"x": {"$ref": "#/$defs/a%2Fitems"}}, "$defs": {"a": {"items": {"type": "string"}}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "an encoded tilde",
+      '{"properties": {"x": {"$ref": "#/$defs/a%7E0b"}}, "$defs": {"a~b": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    [
+      "a character a fragment encodes",
+      '{"properties": {"x": {"$ref": "#/$defs/{a}"}}, "$defs": {"{a}": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    ["a space", '{"properties": {"x": {"$ref": "#/$defs/a b"}}, "$defs": {"a b": {}}}', ["/properties/x/$ref"]],
+    [
+      "a tilde outside an escape",
+      '{"properties": {"x": {"$ref": "#/$defs/a~2b"}}, "$defs": {"a~2b": {}}}',
+      ["/properties/x/$ref"],
+    ],
+    ["a trailing tilde", '{"properties": {"x": {"$ref": "#/$defs/a~"}}, "$defs": {"a~": {}}}', ["/properties/x/$ref"]],
+    [
+      "an $id below the root",
+      '{"properties": {"x": {"$id": "other.json", "$ref": "#/$defs/name"}}, "$defs": {"name": {}}}',
+      ["/properties/x/$id"],
+    ],
+    [
+      "an id below the root",
+      '{"properties": {"x": {"id": "other", "$ref": "#/$defs/name"}}, "$defs": {"name": {}}}',
+      ["/properties/x/id"],
+    ],
+    ["an id that is no string", '{"properties": {"x": {"id": 5}}}', ["/properties/x/id"]],
+    ["an $id that is no string", '{"properties": {"x": {"$id": null}}}', ["/properties/x/$id"]],
+    ["a repeated $anchor", '{"$defs": {"a": {"$anchor": "n"}, "b": {"$anchor": "n"}}}', ["/$defs/b/$anchor"]],
+    ["the $anchor of the root, repeated", '{"$anchor": "n", "$defs": {"a": {"$anchor": "n"}}}', ["/$defs/a/$anchor"]],
+    ["an $anchor that opens with a digit", '{"$defs": {"a": {"$anchor": "1a"}}}', ["/$defs/a/$anchor"]],
+    ["an empty $anchor", '{"$defs": {"a": {"$anchor": ""}}}', ["/$defs/a/$anchor"]],
+    ["an $anchor that is no string", '{"$defs": {"a": {"$anchor": 5}}}', ["/$defs/a/$anchor"]],
+    [
+      "a percent-encoded $anchor",
+      '{"$defs": {"a": {"$anchor": "aA"}, "b": {"$anchor": "a%41"}}}',
+      ["/$defs/b/$anchor"],
+    ],
+    [
+      "a reference to an $anchor outside the grammar",
+      '{"properties": {"x": {"$ref": "#a:b"}}, "$defs": {"a": {"$anchor": "a:b"}}}',
+      ["/$defs/a/$anchor", "/properties/x/$ref"],
+    ],
+    ["not holding a list", '{"properties": {"x": {"not": [{}]}}}', ["/properties/x/not"]],
+    ["allOf holding an object", '{"properties": {"x": {"allOf": {}}}}', ["/properties/x/allOf"]],
+    ["an empty allOf", '{"properties": {"x": {"allOf": []}}}', ["/properties/x/allOf"]],
+    ["items holding a list", '{"properties": {"x": {"items": [{}]}}}', ["/properties/x/items"]],
+    ["properties holding a number", '{"properties": {"x": {"properties": {"a": 5}}}}', ["/properties/x/properties"]],
+    ["properties holding a list", '{"properties": {"x": {"properties": []}}}', ["/properties/x/properties"]],
+    ["additionalItems", '{"properties": {"x": {"additionalItems": false}}}', ["/properties/x/additionalItems"]],
+    ["definitions", '{"definitions": []}', ["/definitions"]],
+    ["dependencies", '{"dependencies": []}', ["/dependencies"]],
+    ["$recursiveRef", '{"properties": {"x": {"$recursiveRef": "#"}}}', ["/properties/x/$recursiveRef"]],
+    ["$recursiveAnchor", '{"$recursiveAnchor": true}', ["/$recursiveAnchor"]],
+    [
+      "an $anchor under an unknown keyword",
+      '{"$defs": {"a": {"$anchor": "beat", "type": "string"}}, "properties": {"x": {"$ref": "#beat"}}, "x-note": {"$anchor": "beat", "type": "number"}}',
+      ["/x-note"],
+    ],
+    [
+      "an $id under an unknown keyword",
+      '{"$defs": {"a": {"$anchor": "beat", "type": "string"}}, "properties": {"x": {"$ref": "#beat"}}, "x-note": {"$id": "#beat"}}',
+      ["/x-note"],
+    ],
+    [
+      "an id under an unknown keyword",
+      '{"$defs": {"a": {"$anchor": "beat", "type": "string"}}, "properties": {"x": {"$ref": "#beat"}}, "x-note": {"id": "#beat"}}',
+      ["/x-note"],
+    ],
+    ["enum holding an object", '{"properties": {"x": {"enum": {}}}}', ["/properties/x/enum"]],
+    ["the dialect on the root", '{"$schema": "https://json-schema.org/draft/2020-12/schema"}', []],
+    ["a list of types", '{"properties": {"x": {"type": ["string", "null"]}}}', []],
+    ["an integer written with a fraction", '{"properties": {"x": {"maxLength": 1.0}}}', []],
+    ["bounds of any number", '{"properties": {"x": {"minimum": -1, "exclusiveMaximum": 1.5}}}', []],
+    [
+      "a required name no property declares, and an empty enum",
+      '{"properties": {"x": {"type": "object", "required": ["a"], "enum": []}}}',
+      [],
+    ],
+    ["annotations of other keywords", '{"properties": {"x": {"x-note": "text", "x-tags": ["a", {"b": 1}]}}}', []],
+    ["enum holding a number", '{"properties": {"x": {"enum": 5}}}', ["/properties/x/enum"]],
+    ["required holding a string", '{"properties": {"x": {"required": "a"}}}', ["/properties/x/required"]],
+    ["a repeated required name", '{"properties": {"x": {"required": ["a", "a"]}}}', ["/properties/x/required"]],
+    ["type holding a number", '{"properties": {"x": {"type": 5}}}', ["/properties/x/type"]],
+    ["a type no one names", '{"properties": {"x": {"type": "strin"}}}', ["/properties/x/type"]],
+    ["minLength holding a string", '{"properties": {"x": {"minLength": "x"}}}', ["/properties/x/minLength"]],
+    ["a negative minItems", '{"properties": {"x": {"minItems": -1}}}', ["/properties/x/minItems"]],
+    ["a fractional maxLength", '{"properties": {"x": {"maxLength": 1.5}}}', ["/properties/x/maxLength"]],
+    ["multipleOf holding 0", '{"properties": {"x": {"multipleOf": 0}}}', ["/properties/x/multipleOf"]],
+    ["maximum holding a string", '{"properties": {"x": {"maximum": "5"}}}', ["/properties/x/maximum"]],
+    ["uniqueItems holding a string", '{"properties": {"x": {"uniqueItems": "yes"}}}', ["/properties/x/uniqueItems"]],
+    ["title holding a number", '{"properties": {"x": {"title": 5}}}', ["/properties/x/title"]],
+    ["another dialect", '{"$schema": "http://json-schema.org/draft-07/schema#"}', ["/$schema"]],
+    [
+      "the dialect below the root",
+      '{"properties": {"x": {"$schema": "https://json-schema.org/draft/2020-12/schema"}}}',
+      ["/properties/x/$schema"],
+    ],
+  ];
+
+  it.each(schemas)("checks a plugin schema: %s", (_, schema, refusedAt) => {
+    const problems = checkManifest({ manifest: 1, schema: { default: {}, ...JSON.parse(schema) }, exports: {} });
+
+    expect(problems.map((problem) => problem.split(": ", 1)[0])).toEqual(refusedAt.map((at) => `/schema${at}`));
   });
 
-  it.each(["https://example.com/beat.json", "beat.json#/$defs/beat", 5])("refuses the reference %j", (ref) => {
-    expect(check(["/schema/properties/first", { $ref: ref }])).toContain(
-      '/schema/properties/first/$ref: a reference stays inside the schema, starting with "#".'
-    );
+  // The registry cannot compile an ECMAScript pattern, so these cases are the kit's alone. The hosts'
+  // validator compiles a pattern in Unicode mode, where "a{" is no pattern.
+  const patterns: [name: string, schema: string, refusedAt: string[]][] = [
+    ["a lookbehind", '{"properties": {"x": {"pattern": "(?<=a)b"}}}', []],
+    ["a pattern that does not compile", '{"properties": {"x": {"pattern": "("}}}', ["/properties/x/pattern"]],
+    ["a pattern only outside Unicode mode", '{"properties": {"x": {"pattern": "a{"}}}', ["/properties/x/pattern"]],
+    [
+      "a patternProperties key that does not compile",
+      '{"properties": {"x": {"patternProperties": {"(": {}}}}}',
+      ["/properties/x/patternProperties"],
+    ],
+  ];
+
+  it.each(patterns)("compiles the patterns of a plugin schema: %s", (_, schema, refusedAt) => {
+    const problems = checkManifest({ manifest: 1, schema: { default: {}, ...JSON.parse(schema) }, exports: {} });
+
+    expect(problems.map((problem) => problem.split(": ", 1)[0])).toEqual(refusedAt.map((at) => `/schema${at}`));
+  });
+
+  // The registry cannot decode a number JSON cannot hold, so these cases sit outside the shared table.
+  it("refuses a number JSON cannot hold, anywhere in the schema", () => {
+    const finite = "a plugin schema holds finite numbers alone, which JSON writes.";
+
+    expect(
+      check(
+        ["/schema/properties/beats/maximum", Number.POSITIVE_INFINITY],
+        ["/schema/properties/beats/const", Number.NaN],
+        ["/schema/default/weight", Number.NEGATIVE_INFINITY]
+      )
+    ).toEqual([
+      `/schema/properties/beats/maximum: ${finite}`,
+      `/schema/properties/beats/const: ${finite}`,
+      `/schema/default/weight: ${finite}`,
+    ]);
+  });
+
+  it("names the rule each refused place breaks", () => {
+    const schema = {
+      properties: { x: { $id: "a.json", id: "a.json", $ref: "#/foo", not: [{}], minLength: "x" } },
+      $defs: { a: { $anchor: "n" }, b: { $anchor: "n" }, c: { $anchor: "1" } },
+      default: {},
+    };
+
+    expect(check(["/schema", schema])).toEqual([
+      '/schema/$defs/b/$anchor: an earlier subschema declares the "$anchor" "n".',
+      '/schema/$defs/c/$anchor: an "$anchor" is a letter or "_" followed by letters, digits and -._ alone, ' +
+        "as JSON Schema 2020-12 Core, section 8.2.2, requires.",
+      '/schema/properties/x/$id: only the root of a plugin schema takes an "$id".',
+      '/schema/properties/x/id: only the root of a plugin schema takes an "id".',
+      '/schema/properties/x/$ref: a reference is "#" followed by the "$anchor" or the JSON Pointer of a subschema, ' +
+        'and a pointer holds letters, digits and -._~!$&\'()*+,;=:@/? alone, with "~" only in "~0" and "~1".',
+      '/schema/properties/x/not: "not" holds one schema, an object or a boolean.',
+      '/schema/properties/x/minLength: "minLength" holds a non-negative integer.',
+    ]);
   });
 
   it.each(["$dynamicRef", "$dynamicAnchor", "format"])("refuses a subschema that uses %s", (keyword) => {
@@ -218,10 +507,11 @@ describe("checkManifest", () => {
   });
 
   it("reads a property named after a keyword, and the content of a value, as data", () => {
-    const data = { $ref: "https://example.com", format: "date", $dynamicRef: "#a", title: 5 };
+    const data = { $ref: "https://example.com", $id: "data.json", format: "date", $dynamicRef: "#a", title: 5 };
     const problems = check(
       ["/schema/properties/format", { type: "string" }],
       ["/schema/properties/$ref", { type: "string" }],
+      ["/schema/properties/$id", { type: "string" }],
       ["/schema/properties/title", { type: "string" }],
       ["/schema/properties/first", { default: data, const: data, enum: [data], examples: [data] }]
     );
@@ -270,12 +560,10 @@ describe("checkManifest", () => {
   });
 
   it("reports a schema that cannot be evaluated", () => {
-    const problems = check(
-      ["/schema/properties/beats/items/$ref", "#/$defs/missing"],
-      ["/schema/default", { beats: [{}] }]
-    );
+    // The root takes the URI of one of its subschemas.
+    const problems = check(["/schema/$id", "#/properties/beats"]);
 
-    expect(problems).toEqual([expect.stringMatching(/^\/schema: Unresolved \$ref "#\/\$defs\/missing"\./)]);
+    expect(problems).toEqual([expect.stringMatching(/^\/schema: Duplicate schema URI "[^"]*#\/properties\/beats"\./)]);
   });
 
   const keys: [name: string, edits: Edit[], problem: string][] = [
@@ -294,7 +582,6 @@ describe("checkManifest", () => {
       [["/schema/$defs/beat/properties/title/title", "Beat title"]],
       '/schema/$defs/beat/properties/title/title: "Beat title" is not a key of the English messages.',
     ],
-    ["a title that is no string", [["/schema/title", 5]], "/schema/title: 5 is not a key of the English messages."],
     [
       "the name of an export",
       [["/exports/scenes/name", "Scenes"]],
@@ -379,6 +666,19 @@ describe("checkMessages", () => {
       "/messages/exports/scenes: the translation is missing.",
       "/messages/exports: English has no such key.",
     ]);
+  });
+});
+
+describe("isCanonicalLanguageTag", () => {
+  // The registry spells a tag as Go's x/text does, and agrees on each of these.
+  it.each(["en", "fr", "fr-FR", "zh-Hant-TW", "en-US-u-co-phonebk", "es-419"])("accepts %s", (name) => {
+    expect(isCanonicalLanguageTag(name)).toBe(true);
+  });
+
+  const refused = ["EN", "En", "fr-fr", "fr_fr", "fr_FR", "en_US", "iw", "i-klingon", "en-US-u-co-PHONEBK", "", "x"];
+
+  it.each(refused)("refuses %j", (name) => {
+    expect(isCanonicalLanguageTag(name)).toBe(false);
   });
 });
 
