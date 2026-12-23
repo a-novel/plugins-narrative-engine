@@ -43,7 +43,7 @@
   },
   "peerDependencies": {
     "@a-novel-kit/uikit": ">=0.29.2",
-    "svelte": "^5.62.0"
+    "svelte": "^5.63.0"
   },
   "engines": {
     "node": ">=24.0.0",
