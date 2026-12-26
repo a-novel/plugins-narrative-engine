@@ -66,6 +66,32 @@ describe("check", () => {
       ]);
     });
 
+    it("refuses a number the YAML of a schema holds and JSON cannot", async () => {
+      const problems = await checkWith({
+        "versions/1.1.0.yaml": read("versions/1.1.0.yaml").replace(
+          "title: { type: string, title: schema.beat.title }",
+          "title: { type: string, title: schema.beat.title, maximum: 1e400, const: .nan }"
+        ),
+      });
+      const finite = "a plugin schema holds finite numbers alone, which JSON writes.";
+
+      expect(problems).toEqual([
+        `versions/1.1.0.yaml: /schema/$defs/beat/properties/title/maximum: ${finite}`,
+        `versions/1.1.0.yaml: /schema/$defs/beat/properties/title/const: ${finite}`,
+      ]);
+    });
+
+    it("refuses a language file that is not named after the canonical spelling of its tag", async () => {
+      const problems = await checkWith({
+        "i18n/fr_FR.json": read("i18n/fr.json"),
+        "i18n/EN.json": read("i18n/en.json"),
+      });
+      const misnamed = 'a language file is named after the canonical spelling of its BCP 47 tag, such as "fr-FR".';
+
+      // A directory lists its files in no set order.
+      expect(problems.toSorted()).toEqual([`i18n/EN.json: ${misnamed}`, `i18n/fr_FR.json: ${misnamed}`]);
+    });
+
     it("lets a past version name a translation key English no longer has", async () => {
       const problems = await checkWith({
         "versions/1.0.0.yaml": read("versions/1.0.0.yaml").replace("name: exports.beats", "name: exports.scenes"),

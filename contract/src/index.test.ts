@@ -16,6 +16,7 @@ describe("the package entry", () => {
       "checkManifest",
       "checkMessages",
       "checkRules",
+      "isCanonicalLanguageTag",
       "listDynamicLinks",
       "listExports",
       "upgrade",
