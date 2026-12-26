@@ -15,8 +15,11 @@ const PURPOSE = "publish-narrative-engine-plugin";
 
 /** ApiKey signs with the publisher's API key the two tokens of a-novel/.github#642. */
 export interface ApiKey {
-  /** Signs the request token of a body, which the request sends as its bearer token. */
-  signRequest: (body: string) => string;
+  /**
+   * Signs the request token of a body, which the request sends as its bearer token. The token names
+   * in `scope` the one permission its route requires, without which the registry answers 401.
+   */
+  signRequest: (body: string, scope: string) => string;
   /** Signs the proof of a version, which the body carries and the registry keeps with it. */
   signProof: (claims: JwtPayload) => string;
 }
@@ -106,7 +109,7 @@ export async function publish(plugin: PluginFolder, { url, prerelease, apiKey }:
     method: "POST",
     headers: {
       "content-type": "application/json",
-      ...(apiKey && { authorization: `Bearer ${apiKey.signRequest(body)}` }),
+      ...(apiKey && { authorization: `Bearer ${apiKey.signRequest(body, "narrative:plugin:publish")}` }),
     },
     body,
   }).catch((error: Error) => {

@@ -230,6 +230,8 @@ key by the JWK thumbprint of its public half:
   before it loads the modules.
 - **The request token** goes as the bearer token. It lives five minutes and carries the SHA-256 of
   the body, proof included, so its signature covers what is published as well as who publishes it.
+  It names the permission of the route in `scope`, `narrative:plugin:publish`, without which the
+  registry refuses it.
 
 The command reads the variable before it checks or builds anything:
 

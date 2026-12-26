@@ -111,6 +111,7 @@ describe("publish", () => {
         aud: "publish-narrative-engine-plugin",
         iat: seconds,
         exp: seconds + 300,
+        scope: "narrative:plugin:publish",
         bodySHA256: sha256(signed!.raw),
       },
     });
