@@ -78,6 +78,13 @@ describe("sendMessages", () => {
       problems: ["i18n/1.0.0/fr.json: /messages/add: the translation is missing."],
     },
     {
+      name: "a language not named after the canonical spelling of its tag",
+      files: { "i18n/1.0.0/fr_FR.json": read("i18n/1.0.0/fr.json") },
+      problems: [
+        'i18n/1.0.0/fr_FR.json: a language file is named after the canonical spelling of its BCP 47 tag, such as "fr-FR".',
+      ],
+    },
+    {
       name: "a manifest whose key the version's English lacks",
       files: {
         "versions/1.0.0.yaml": read("versions/1.0.0.yaml").replace("name: exports.beats", "name: exports.scenes"),
