@@ -1,5 +1,5 @@
-import english from "../i18n/en.json" with { type: "json" };
-import french from "../i18n/fr.json" with { type: "json" };
+import english from "../i18n/1.0.0/en.json" with { type: "json" };
+import french from "../i18n/1.0.0/fr.json" with { type: "json" };
 import { countingIds, serialize } from "./content.fixture.ts";
 import { MANIFEST } from "./manifest.fixture.ts";
 import { PRESETS, preset } from "./presets.ts";

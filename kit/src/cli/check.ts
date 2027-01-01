@@ -1,5 +1,5 @@
 import { buildMigrations } from "./build.js";
-import { type PluginFolder, findTokens } from "./folder.js";
+import { type PluginFolder, type PluginVersion, findTokens } from "./folder.js";
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -22,17 +22,17 @@ import {
  * Lists what is wrong with a plugin, each problem opening with the file it is in. A valid plugin
  * lists nothing.
  *
- * Every manifest and every language passes the checks of the contract, where only the current
- * version is held to the English translation keys, and the styles of the UI keep the token contract
- * of the UI kit. Then every fixture is valid against its own version, whose rules address each of
- * its steps and parts, and upgrades to the current one through the built migrations, where a step
- * may set content aside only when it enters a new major version.
+ * Every manifest and every language passes the checks of the contract, each version held to its own
+ * English, and the styles of the UI keep the token contract of the UI kit. Then every fixture is
+ * valid against its own version, whose rules address each of its steps and parts, and upgrades to
+ * the current one through the built migrations, where a step may set content aside only when it
+ * enters a new major version.
  *
  * @throws When a migration does not build, when the plugin does not depend on the UI kit, or when
  *   the token contract check does not run.
  */
 export async function check(plugin: PluginFolder): Promise<string[]> {
-  const problems = [...checkFiles(plugin), ...checkStyles(plugin)];
+  const problems = [...plugin.versions.flatMap(checkFiles), ...checkStyles(plugin)];
   // A fixture replays through the schema of every manifest, so the manifests hold first.
   if (problems.length > 0) return problems;
 
@@ -59,24 +59,19 @@ function checkStyles({ path }: PluginFolder): string[] {
 }
 
 /**
- * Checks the languages of a plugin against English, and its manifests. Only the current version
- * reads its translation keys in the English messages: a past version was published with messages
- * the folder no longer holds.
+ * Checks the languages of a version against its English, then its manifest, whose translation keys
+ * read in that English. Each version keeps the messages it was published with.
  */
-function checkFiles({ version: current, versions, languages }: PluginFolder): string[] {
+function checkFiles({ version, manifest, languages }: PluginVersion): string[] {
   const english = languages.en as Messages | undefined;
-  if (english === undefined) return ["i18n/en.json: a plugin needs its English messages."];
+  if (english === undefined) return [`i18n/${version}/en.json: a version needs its English messages.`];
 
   const inLanguages = Object.entries(languages).flatMap(([language, messages]) =>
-    checkMessages(english, messages).map((problem) => `i18n/${language}.json: ${problem}`)
+    checkMessages(english, messages).map((problem) => `i18n/${version}/${language}.json: ${problem}`)
   );
-  const inManifests = versions.flatMap(({ version, manifest }) =>
-    checkManifest(manifest, version === current ? english : undefined).map(
-      (problem) => `versions/${version}.yaml: ${problem}`
-    )
-  );
+  const inManifest = checkManifest(manifest, english).map((problem) => `versions/${version}.yaml: ${problem}`);
 
-  return [...inLanguages, ...inManifests];
+  return [...inLanguages, ...inManifest];
 }
 
 /** Replays the fixtures of every version through the versions above it. */

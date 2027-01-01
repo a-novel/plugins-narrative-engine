@@ -43,8 +43,8 @@ const PAGE = `<!doctype html>
 
 /** Describes the current version of a plugin to the page, read from its folder as it is now. */
 function describe(path: string): Previewed {
-  const { name, version, versions, languages } = readPlugin(path);
-  const { manifest, fixtures } = versions.at(-1)!;
+  const { name, version, versions } = readPlugin(path);
+  const { manifest, fixtures, languages } = versions.at(-1)!;
   const named = Object.entries(fixtures).map(([file, content]): [string, Json] => [basename(file, ".json"), content]);
 
   return {

@@ -58,7 +58,7 @@ describe("build", () => {
     vi.stubEnv("NODE_ENV", "production");
     onTestFinished(() => void vi.unstubAllEnvs());
 
-    const { ui } = await build({ path, name: "button", version: "1.0.0", versions: [], languages: {} });
+    const { ui } = await build({ path, name: "button", version: "1.0.0", versions: [] });
 
     expect(ui).not.toContain("i18next");
   });
