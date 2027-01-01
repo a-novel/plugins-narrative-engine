@@ -91,6 +91,19 @@ describe("check", () => {
       ]);
     });
 
+    it("refuses a cycle the YAML of a schema holds and JSON cannot", async () => {
+      const problems = await checkWith({
+        "versions/1.1.0.yaml": read("versions/1.1.0.yaml").replace(
+          "title: { type: string, title: schema.beat.title }",
+          "title: { type: string, title: schema.beat.title, default: &x [*x] }"
+        ),
+      });
+
+      expect(problems).toEqual([
+        "versions/1.1.0.yaml: /schema/$defs/beat/properties/title/default/0: a plugin schema holds no cycle, which JSON cannot write.",
+      ]);
+    });
+
     it("refuses a language file that is not named after the canonical spelling of its tag", async () => {
       const problems = await checkWith({
         "i18n/1.1.0/fr_FR.json": read("i18n/1.1.0/fr.json"),

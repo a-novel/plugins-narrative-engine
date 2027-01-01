@@ -248,6 +248,9 @@ describe("checkManifest", () => {
       '{"$id": 5, "id": null, "properties": {"x": {"$ref": "#"}}}',
       [],
     ],
+    ["an object in the $id of the root", '{"$id": {}}', []],
+    ["an object in the id of the root", '{"id": {"type": "number"}}', []],
+    ["a default nested 3,000 lists deep", `{"default": ${"[".repeat(3000)}0${"]".repeat(3000)}}`, []],
     [
       "an item of a list by its index",
       '{"properties": {"x": {"$ref": "#/allOf/0"}}, "allOf": [{"type": "object"}]}',
@@ -366,6 +369,8 @@ describe("checkManifest", () => {
     ],
     ["an id that is no string", '{"properties": {"x": {"id": 5}}}', ["/properties/x/id"]],
     ["an $id that is no string", '{"properties": {"x": {"$id": null}}}', ["/properties/x/$id"]],
+    ["an object in an id below the root", '{"properties": {"x": {"id": {}}}}', ["/properties/x/id"]],
+    ["an object in an $id below the root", '{"properties": {"x": {"$id": {}}}}', ["/properties/x/$id"]],
     ["a repeated $anchor", '{"$defs": {"a": {"$anchor": "n"}, "b": {"$anchor": "n"}}}', ["/$defs/b/$anchor"]],
     ["the $anchor of the root, repeated", '{"$anchor": "n", "$defs": {"a": {"$anchor": "n"}}}', ["/$defs/a/$anchor"]],
     ["an $anchor that opens with a digit", '{"$defs": {"a": {"$anchor": "1a"}}}', ["/$defs/a/$anchor"]],
@@ -478,6 +483,30 @@ describe("checkManifest", () => {
       `/schema/properties/beats/const: ${finite}`,
       `/schema/default/weight: ${finite}`,
     ]);
+  });
+
+  // JSON text holds no cycle either. YAML writes one with an alias inside its own anchor, such as
+  // `default: &x [*x]` or `not: &x {not: *x}`.
+  it("refuses a cycle, and stops there", () => {
+    const cycle = "a plugin schema holds no cycle, which JSON cannot write.";
+    const list: Json[] = [];
+    list.push(list);
+    const not: JsonObject = {};
+    not.not = not;
+
+    expect(check(["/schema/default", list])).toEqual([`/schema/default/0: ${cycle}`]);
+    expect(check(["/schema/not", not])).toEqual([`/schema/not/not: ${cycle}`]);
+  });
+
+  it("accepts a value reached twice, and walks it once", () => {
+    const shared = { type: "string" };
+    // 2^64 paths lead to the last 0.
+    let twice: Json = 0;
+    for (let level = 0; level < 64; level++) twice = [twice, twice];
+
+    expect(
+      check(["/schema/$defs/a", shared], ["/schema/$defs/b", shared], ["/schema/$defs/beat/examples", [twice]])
+    ).toEqual([]);
   });
 
   it("names the rule each refused place breaks", () => {

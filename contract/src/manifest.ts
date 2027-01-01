@@ -116,22 +116,32 @@ const DIALECT = "https://json-schema.org/draft/2020-12/schema";
 // The type names of JSON Schema.
 const TYPES = ["array", "boolean", "integer", "null", "number", "object", "string"];
 
-// A test of a keyword's value, and the value it takes.
-type Value = readonly [test: (value: Json) => boolean, description: string];
+// A test of a keyword's value, the value it takes and, for a keyword that holds subschemas, where
+// they sit in that value: the reference tokens of each below the keyword's own.
+type Value = readonly [test: (value: Json) => boolean, description: string, members?: Members];
+type Members = (value: Json) => [tokens: string[], member: Json][];
+
+const oneMember: Members = (value) => [[[], value]];
+const listMembers: Members = (value) =>
+  Array.isArray(value) ? value.map((item, index) => [[String(index)], item]) : [];
+const mapMembers: Members = (value) =>
+  isJsonObject(value) ? Object.entries(value).map(([name, item]) => [[name], item]) : [];
 
 const isSchema = (value: Json) => typeof value === "boolean" || isJsonObject(value);
 const isType = (value: Json) => typeof value === "string" && TYPES.includes(value);
 const isNames = (value: Json) =>
   Array.isArray(value) && value.every((name) => typeof name === "string") && new Set(value).size === value.length;
 
-const ONE_SCHEMA: Value = [isSchema, "one schema, an object or a boolean"];
+const ONE_SCHEMA: Value = [isSchema, "one schema, an object or a boolean", oneMember];
 const SCHEMA_LIST: Value = [
   (value) => Array.isArray(value) && value.length > 0 && value.every(isSchema),
   "a non-empty list of schemas, objects or booleans",
+  listMembers,
 ];
 const SCHEMA_MAP: Value = [
   (value) => isJsonObject(value) && Object.values(value).every(isSchema),
   "an object of schemas, objects or booleans",
+  mapMembers,
 ];
 const ANY: Value = [() => true, "any value"];
 const LIST: Value = [Array.isArray, "a list"];
@@ -158,6 +168,7 @@ const KEYWORD_VALUES = new Map(
     patternProperties: [
       (value) => isJsonObject(value) && Object.values(value).every(isSchema) && Object.keys(value).every(compiles),
       "an object of schemas, objects or booleans, under patterns that compile as the hosts' validator compiles them",
+      mapMembers,
     ],
     dependentSchemas: SCHEMA_MAP,
     additionalProperties: ONE_SCHEMA,
@@ -239,12 +250,13 @@ const REFUSED_REFERENCE =
  * Lists what is wrong with a manifest, each problem opening with a JSON Pointer to its place. A
  * valid manifest lists nothing.
  *
- * A manifest has the shape of `manifest.schema.json`. Its schema holds only finite numbers, the
- * ones JSON writes, and stays inside the dialect every validator reads alike:
+ * A manifest has the shape of `manifest.schema.json`. Its schema holds what JSON writes, finite
+ * numbers and no cycle, and stays inside the dialect every validator reads alike:
  *
  * - each keyword of the dialect holds the value JSON Schema 2020-12 gives it, and each pattern
  *   compiles as the hosts' validator compiles it; any other keyword holds no object;
- * - only the root names the dialect in `$schema`, and only the root holds an `$id` or an `id`;
+ * - only the root names the dialect in `$schema`, and only the root holds an `$id` or an `id`,
+ *   whatever they hold;
  * - each `$ref` names one of its subschemas;
  * - each `$anchor` follows the grammar of JSON Schema 2020-12 Core, section 8.2.2, and no two
  *   subschemas share one;
@@ -269,19 +281,17 @@ export function checkManifest(manifest: unknown, english?: unknown): string[] {
   const { schema, exports, links } = manifest as Manifest;
 
   // YAML reads `.inf`, `.nan` and a number past a double, such as `1e400`, as numbers JSON writes as
-  // `null`: the published schema would not be the one checked here.
-  const unwritten = listNonFinite(schema, ["schema"]);
-  if (unwritten.length > 0) {
-    return unwritten.map(
-      (at) => `${formatJsonPointer(at)}: a plugin schema holds finite numbers alone, which JSON writes.`
-    );
-  }
+  // `null`, and an alias inside its own anchor as a cycle JSON cannot write: the published schema
+  // would not be the one checked here. A cycle would also hold every later walk.
+  const unwritable = listUnwritable(schema);
+  if (unwritable.length > 0) return unwritable;
+
   const keys =
     english === undefined ? undefined : translationKeys(isJsonObject(english) ? english.messages : undefined);
   const isMissing = (key: Json | undefined) => keys !== undefined && !(typeof key === "string" && keys.has(key));
 
   const subschemas = listSubschemas(schema);
-  problems.push(...checkReferences(schema, subschemas));
+  problems.push(...checkReferences(subschemas));
 
   for (const [tokens, subschema] of subschemas) {
     const at = ["schema", ...tokens];
@@ -322,6 +332,9 @@ export function checkManifest(manifest: unknown, english?: unknown): string[] {
  * schema names its dialect.
  */
 function checkKeyword(keyword: string, value: Json, atRoot: boolean): string | undefined {
+  // `checkReferences` refuses an identifier below the root. The root's keeps every reference inside
+  // the schema, whatever it holds, and the browser's validator never walks it.
+  if (keyword === "$id" || keyword === "id") return undefined;
   if (keyword === "$schema" && !atRoot) return 'only the root of a plugin schema takes a "$schema".';
   if (UNSUPPORTED_KEYWORDS.includes(keyword)) return `a plugin schema cannot use "${keyword}".`;
 
@@ -358,19 +371,22 @@ function compiles(pattern: string): boolean {
  * the references resolve against, an `$anchor` outside the {@link ANCHOR} grammar or that an earlier
  * subschema declares, and a reference that names no subschema.
  */
-function checkReferences(schema: JsonObject, subschemas: [tokens: string[], subschema: JsonObject][]): string[] {
-  // A reference may name a boolean subschema, which `listSubschemas` leaves out. An empty object
-  // stands in for each boolean, so the walk lists its place and, holding no keyword, nothing below.
-  const places: JsonObject = JSON.parse(JSON.stringify(schema), (_, value: Json) =>
-    typeof value === "boolean" ? {} : value
-  );
-  const pointers = new Set(listSubschemas(places).map(([tokens]) => formatJsonPointer(tokens)));
+function checkReferences(subschemas: [tokens: string[], subschema: JsonObject][]): string[] {
+  const pointers = new Set<string>();
   const anchors = new Set<string>();
   const problems: string[] = [];
 
-  // What the references resolve against: the base and the anchors.
+  // What the references resolve against: the subschemas, the base and the anchors.
   for (const [tokens, subschema] of subschemas) {
     const at = ["schema", ...tokens];
+    pointers.add(formatJsonPointer(tokens));
+
+    // A reference may name a boolean subschema, which `listSubschemas` leaves out.
+    for (const [keyword, value] of Object.entries(subschema)) {
+      for (const [below, member] of KEYWORD_VALUES.get(keyword)?.[2]?.(value) ?? []) {
+        if (typeof member === "boolean") pointers.add(formatJsonPointer([...tokens, keyword, ...below]));
+      }
+    }
 
     for (const keyword of ["$id", "id"]) {
       if (tokens.length > 0 && Object.hasOwn(subschema, keyword)) {
@@ -417,12 +433,50 @@ function namesSubschema(ref: Json | undefined, pointers: Set<string>, anchors: S
   return REFERENCE_POINTER.test(fragment) && pointers.has(fragment);
 }
 
-/** Lists the places of the numbers in a value that are not finite: the infinities and NaN. */
-function listNonFinite(value: Json, at: string[]): string[][] {
-  if (Array.isArray(value)) return value.flatMap((item, index) => listNonFinite(item, [...at, String(index)]));
-  if (isJsonObject(value)) return Object.entries(value).flatMap(([key, item]) => listNonFinite(item, [...at, key]));
+/**
+ * Lists what JSON cannot write in a schema: a cycle, the one problem it then lists, or else each
+ * number that is not finite, an infinity or NaN. A cycle ends the walk, since every later walk would
+ * loop on it. A value reached twice without a cycle, as an alias used twice makes, is walked once.
+ */
+function listUnwritable(schema: JsonObject): string[] {
+  const problems: string[] = [];
+  // The containers around the value in hand, and those walked in full.
+  const around = new Set<Json>();
+  const walked = new Set<Json>();
+  // The values left to walk in document order, each with its place, and the containers to leave
+  // once their members are walked.
+  const stack: [value: Json, place: Place, leave?: true][] = [[schema, [undefined, "schema"]]];
 
-  return typeof value === "number" && !Number.isFinite(value) ? [at] : [];
+  while (stack.length > 0) {
+    const [value, place, leave] = stack.pop()!;
+
+    if (leave) {
+      around.delete(value);
+      walked.add(value);
+    } else if (typeof value === "number" && !Number.isFinite(value)) {
+      problems.push(`${formatPlace(place)}: a plugin schema holds finite numbers alone, which JSON writes.`);
+    } else if (around.has(value)) {
+      return [`${formatPlace(place)}: a plugin schema holds no cycle, which JSON cannot write.`];
+    } else if (typeof value === "object" && value !== null && !walked.has(value)) {
+      around.add(value);
+      stack.push([value, place, true]);
+      for (const [token, member] of Object.entries(value).reverse()) stack.push([member, [place, token]]);
+    }
+  }
+
+  return problems;
+}
+
+// Where a value sits: the place of its container, if any, and its reference token there. Each place
+// holds one token, so a walk stays linear in the size of its value.
+type Place = readonly [container: Place | undefined, token: string];
+
+/** Formats the JSON Pointer of a place. */
+function formatPlace(place: Place): string {
+  const tokens: string[] = [];
+  for (let at: Place | undefined = place; at !== undefined; at = at[0]) tokens.push(at[1]);
+
+  return formatJsonPointer(tokens.reverse());
 }
 
 /** Formats the problem of a translation key the English messages lack. */

@@ -124,10 +124,32 @@ describe("readPlugin", () => {
       { "fixtures/1.1.0/outline.json": '{"beats": [], "\\u0062eats": []}' },
       "fixtures/1.1.0/outline.json: line 1, column 15: an object holds each name once.",
     ],
+    [
+      "a name repeated after a lone carriage return",
+      { "fixtures/1.1.0/outline.json": '{"a":1,\r"a":2}' },
+      "fixtures/1.1.0/outline.json: line 2, column 1: an object holds each name once.",
+    ],
+    [
+      "a name repeated after each line break JSON allows",
+      { "fixtures/1.1.0/outline.json": '{\n"a": 1,\r\n"b": 2,\r"b": 3}' },
+      "fixtures/1.1.0/outline.json: line 4, column 1: an object holds each name once.",
+    ],
+    [
+      "a name repeated inside 3,000 nested lists",
+      { "fixtures/1.1.0/outline.json": `${"[".repeat(3000)}{"a": 1, "a": 2}${"]".repeat(3000)}` },
+      "fixtures/1.1.0/outline.json: line 1, column 3010: an object holds each name once.",
+    ],
   ];
 
   it.each(refused)("refuses %s", (_, files, error) => {
     expect(() => readPlugin(copySample(files))).toThrow(new Error(error));
+  });
+
+  // YAML tells `1` from `"1"`, which JSON writes as one name.
+  it("refuses a manifest that holds one key in two spellings", () => {
+    expect(() => readPlugin(copySample({ "versions/1.1.0.yaml": '1: x\n"1": y\n' }))).toThrow(
+      /^versions\/1\.1\.0\.yaml: Map keys must be unique at line 2, column 1:/
+    );
   });
 
   it.each([

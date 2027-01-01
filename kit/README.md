@@ -56,9 +56,11 @@ version adds a manifest and leaves the earlier ones as they are, since instances
 Each version keeps its own languages, the current one included, so the translations of a published
 version can still change.
 
-A JSON file of the folder, a language or a fixture, holds each name once inside an object.
-`JSON.parse` keeps the last of two values without a word, and the registry refuses the repeat, so
-every command refuses such a file at its line and column.
+Every file of the folder, a manifest, a language or a fixture, holds each name once inside an
+object. `JSON.parse` keeps the last of two values without a word, and YAML tells `1` from `"1"`
+where JSON writes one name, while the registry refuses the repeat. So every command refuses such a
+file at its line and column. A manifest reads every key as text, as JSON does, and a key that is no
+string, such as a list or an alias, is an error.
 
 ### The UI module
 
