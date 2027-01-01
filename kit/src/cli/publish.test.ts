@@ -174,11 +174,15 @@ describe("publish", () => {
     expect(limited.requests).toHaveLength(2);
   });
 
-  it("fails on any other answer, with its status and its body", async () => {
-    answer = { status: 422, body: '{"field":"schema"}' };
+  // A 200 is no publication: a page in front of the registry answers so.
+  it.each([
+    { status: 422, body: '{"field":"schema"}' },
+    { status: 200, body: "<h1>Sign in</h1>" },
+  ])("fails on any other answer, with its status and its body: $status", async (other) => {
+    answer = other;
 
     await expect(publish(readPlugin(copySample()), { url })).rejects.toThrow(
-      new Error('The registry answered 422: {"field":"schema"}')
+      new Error(`The registry answered ${other.status}: ${other.body}`)
     );
   });
 

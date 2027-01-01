@@ -113,9 +113,9 @@ export async function publish(plugin: PluginFolder, { url, prerelease, apiKey }:
     apiKey
   );
   // A registry answers 409 for a version it holds.
-  if (!answer.ok && answer.status !== 409) throw refusal(answer);
+  if (answer.status !== 201 && answer.status !== 409) throw refusal(answer);
 
-  return { version, published: answer.ok };
+  return { version, published: answer.status === 201 };
 }
 
 /** The lowercase hex SHA-256 of a module, a string counting as its UTF-8 bytes. */

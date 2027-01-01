@@ -131,21 +131,83 @@ describe("signAgain", () => {
     expect(registry.requests.filter(({ method }) => method === "PUT")).toEqual([]);
   });
 
-  it.each(["yesterday", "2026-12-09", "2026-12-09 12:00:00Z", "2026-12-09T12:00:00", "2026-13-09T12:00:00Z"])(
-    "refuses the cutoff %j before any request",
-    async (cutoff) => {
-      const registry = await registryOf({});
+  it.each([
+    { name: "at the cutoff", published: "2026-03-01T00:00:00Z", cutoff: "2026-03-01T00:00:00Z", before: false },
+    {
+      name: "a microsecond before the cutoff",
+      published: "2026-03-01T00:00:00Z",
+      cutoff: "2026-03-01T00:00:00.000001Z",
+      before: true,
+    },
+    {
+      name: "a microsecond after the cutoff",
+      published: "2026-03-01T00:00:00.000002Z",
+      cutoff: "2026-03-01T00:00:00.000001Z",
+      before: false,
+    },
+    {
+      name: "at a cutoff written with more zeros",
+      published: "2026-03-01T00:00:00.5Z",
+      cutoff: "2026-03-01T00:00:00.500Z",
+      before: false,
+    },
+    {
+      name: "before a cutoff of another offset",
+      published: "2026-02-28T22:59:59Z",
+      cutoff: "2026-03-01t00:00:00+01:00",
+      before: true,
+    },
+  ])("compares to the last digit a release published $name", async ({ published, cutoff, before }) => {
+    const release = { ...listed("sample", "1.0.0", "01"), publishedAt: published };
+    const registry = await registryOf({ 0: { versions: [release], total: 1 } });
 
-      await expect(
-        signAgain(readPlugin(SAMPLE), {
-          url: registry.url,
-          cutoff,
-          apiKey: readApiKey({ [API_KEY_VARIABLE]: makeApiKey().pem })!,
-        })
-      ).rejects.toThrow(new Error(`The cutoff is an RFC 3339 instant, as 2026-12-09T12:00:00Z: ${cutoff}`));
-      expect(registry.requests).toEqual([]);
-    }
-  );
+    const { signed, late } = await signAgain(readPlugin(SAMPLE), {
+      url: registry.url,
+      cutoff,
+      apiKey: readApiKey({ [API_KEY_VARIABLE]: makeApiKey().pem })!,
+    });
+
+    expect({ signed, late }).toEqual(before ? { signed: ["1.0.0"], late: [] } : { signed: [], late: ["1.0.0"] });
+    expect(registry.requests.filter(({ method }) => method === "PUT")).toHaveLength(before ? 1 : 0);
+  });
+
+  it("refuses a list whose release names no instant, before any write", async () => {
+    const release = { ...listed("sample", "1.0.0", "01"), publishedAt: "0000" };
+    const registry = await registryOf({ 0: { versions: [listed("sample", "1.1.0", "01"), release], total: 2 } });
+
+    await expect(
+      signAgain(readPlugin(SAMPLE), {
+        url: registry.url,
+        cutoff: CUTOFF,
+        apiKey: readApiKey({ [API_KEY_VARIABLE]: makeApiKey().pem })!,
+      })
+    ).rejects.toThrow(new Error("The publication of 1.0.0 is an RFC 3339 instant, as 2026-12-09T12:00:00Z: 0000"));
+    expect(registry.requests.filter(({ method }) => method === "PUT")).toEqual([]);
+  });
+
+  it.each([
+    "yesterday",
+    "2026-12-09",
+    "2026-12-09 12:00:00Z",
+    "2026-12-09T12:00:00",
+    "2026-13-09T12:00:00Z",
+    "2026-02-29T00:30:00Z",
+    "2026-12-09T24:00:00Z",
+    "2026-12-09T12:60:00Z",
+    "2026-12-31T23:59:60Z",
+    "2026-12-09T12:00:00+24:00",
+  ])("refuses the cutoff %j before any request", async (cutoff) => {
+    const registry = await registryOf({});
+
+    await expect(
+      signAgain(readPlugin(SAMPLE), {
+        url: registry.url,
+        cutoff,
+        apiKey: readApiKey({ [API_KEY_VARIABLE]: makeApiKey().pem })!,
+      })
+    ).rejects.toThrow(new Error(`The cutoff is an RFC 3339 instant, as 2026-12-09T12:00:00Z: ${cutoff}`));
+    expect(registry.requests).toEqual([]);
+  });
 
   it("stops at an empty page, whatever total the list reported", async () => {
     const registry = await registryOf({ 0: { versions: [listed("sample", "1.0.0", "01")], total: 3 } });
@@ -160,10 +222,14 @@ describe("signAgain", () => {
     expect(registry.requests.filter(({ method }) => method === "GET")).toHaveLength(2);
   });
 
-  it("fails when the registry refuses the proofs, with its status and its body", async () => {
+  // A 200 is no write: a page in front of the registry answers so.
+  it.each([
+    { status: 422, body: '{"field":"proofs[0].proof"}' },
+    { status: 200, body: "<h1>Sign in</h1>" },
+  ])("fails when the registry does not take the proofs, with its answer: $status", async ({ status, body }) => {
     const registry = await registryOf(
       { 0: { versions: [listed("sample", "1.0.0", "01")], total: 1 } },
-      { status: 422, body: '{"field":"proofs[0].proof"}' }
+      { status, body }
     );
 
     await expect(
@@ -172,7 +238,7 @@ describe("signAgain", () => {
         cutoff: CUTOFF,
         apiKey: readApiKey({ [API_KEY_VARIABLE]: makeApiKey().pem })!,
       })
-    ).rejects.toThrow(new Error('The registry answered 422: {"field":"proofs[0].proof"}'));
+    ).rejects.toThrow(new Error(`The registry answered ${status}: ${body}`));
   });
 
   it("fails when the registry refuses the read of the list", async () => {

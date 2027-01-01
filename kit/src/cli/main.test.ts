@@ -16,16 +16,23 @@ import { describe, expect, it, onTestFinished } from "vitest";
 // The command as the package ships it, which `pnpm build` compiles.
 const COMMAND = fileURLToPath(new URL(`../../${manifest.bin["plugin-kit"]}`, import.meta.url));
 
+// The environment of the tests without an API key, so a command reads the one its test names or none.
+const ENVIRONMENT = { ...process.env, PLUGIN_PUBLISH_PRIVATE_KEY: undefined };
+
 /** Runs the command in the folder of a plugin. */
 function run(folder: string, ...args: string[]) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [COMMAND, ...args], { cwd: folder, encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync(process.execPath, [COMMAND, ...args], {
+    cwd: folder,
+    encoding: "utf8",
+    env: ENVIRONMENT,
+  });
 
   return { status, stdout, stderr };
 }
 
 /** Runs the command as `run` does, without blocking, so a registry of the test can answer it. */
 async function runAsync(folder: string, environment: Record<string, string>, ...args: string[]) {
-  const command = spawn(process.execPath, [COMMAND, ...args], { cwd: folder, env: { ...process.env, ...environment } });
+  const command = spawn(process.execPath, [COMMAND, ...args], { cwd: folder, env: { ...ENVIRONMENT, ...environment } });
   let stdout = "";
   let stderr = "";
   command.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));

@@ -7,8 +7,11 @@ import { SAMPLE, copySample } from "./sample.fixture.js";
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
+
+vi.mock("node:timers/promises", { spy: true });
 
 const read = (file: string) => readFileSync(join(SAMPLE, file), "utf8");
 
@@ -115,6 +118,26 @@ describe("sendMessages", () => {
     expect(iat(second)).toBeGreaterThan(iat(first));
   });
 
+  it("waits out the rest of the second when its timer wakes before the next one", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-09T12:00:00.900Z") });
+    onTestFinished(() => void vi.useRealTimers());
+    // The first timer wakes one millisecond early.
+    const wake = (after: number) => void vi.setSystemTime(Date.now() + after);
+    vi.mocked(setTimeout)
+      .mockImplementationOnce(async (delay) => wake(delay! - 1))
+      .mockImplementationOnce(async (delay) => wake(delay!));
+    const apiKey = makeApiKey();
+    const registry = await startRegistry([{ status: 409 }, { status: 204 }]);
+
+    await sendMessages(readPlugin(SAMPLE), {
+      url: registry.url,
+      apiKey: readApiKey({ [API_KEY_VARIABLE]: apiKey.pem }),
+    });
+
+    const signed = registry.requests.map(({ headers }) => claims(headers.authorization, apiKey).iat);
+    expect(signed).toEqual([Date.parse("2026-12-09T12:00:00Z") / 1000, Date.parse("2026-12-09T12:00:01Z") / 1000]);
+  });
+
   it("fails when the registry answers 409 again", async () => {
     const registry = await startRegistry([{ status: 409, body: "stale" }]);
 
@@ -132,11 +155,15 @@ describe("sendMessages", () => {
     );
   });
 
-  it("fails on any other answer, with its status and its body", async () => {
-    const registry = await startRegistry([{ status: 422, body: '{"field":"languages[fr].title"}' }]);
+  // A 200 is no write: a page in front of the registry answers so.
+  it.each([
+    { status: 422, body: '{"field":"languages[fr].title"}' },
+    { status: 200, body: "<h1>Sign in</h1>" },
+  ])("fails on any other answer, with its status and its body: $status", async ({ status, body }) => {
+    const registry = await startRegistry([{ status, body }]);
 
     await expect(sendMessages(readPlugin(SAMPLE), { url: registry.url })).rejects.toThrow(
-      new Error('The registry answered 422: {"field":"languages[fr].title"}')
+      new Error(`The registry answered ${status}: ${body}`)
     );
   });
 });

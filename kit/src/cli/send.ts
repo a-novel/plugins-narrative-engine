@@ -18,7 +18,6 @@ export interface Request {
 
 /** An Answer is what the registry answered a request: its status and its body. */
 export interface Answer {
-  ok: boolean;
   status: number;
   body: string;
 }
@@ -30,6 +29,10 @@ export interface Answer {
  * A registry answers 429 to a key that sends too fast, with the seconds to wait in `Retry-After`.
  * The request then waits them and goes again, three times at most, so a command can send several
  * requests in a row. A 429 without a number of seconds stands.
+ *
+ * A redirect is an answer, never followed: after a 303, fetch would send a write again as a read,
+ * whose success says nothing of the write. Each command names the one status that acknowledges its
+ * request.
  *
  * @throws When the registry does not answer.
  */
@@ -45,12 +48,13 @@ export async function send(registry: string, { method, path, scope, body }: Requ
         ...(apiKey && { authorization: `Bearer ${apiKey.signRequest(body ?? "", scope)}` }),
       },
       body,
+      redirect: "manual",
     }).catch((error: Error) => {
       // fetch says only that it failed. Its cause says why, as a refused connection.
       const reason = error.cause instanceof Error ? error.cause.message : error.message;
       throw new Error(`The registry does not answer at ${url}: ${reason}`, { cause: error });
     });
-    const answer = { ok: response.ok, status: response.status, body: await response.text() };
+    const answer = { status: response.status, body: await response.text() };
 
     const retryAfter = response.headers.get("retry-after") ?? "";
     if (answer.status !== 429 || waits === WAITS || !/^\d+$/.test(retryAfter)) return answer;

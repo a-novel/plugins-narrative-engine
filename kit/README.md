@@ -204,7 +204,8 @@ plugin-kit preview --port 5300 --host 127.0.0.1
 `publish`, `messages` and `sign-again` call the registry at `--url`, its address, which the paths of
 its routes follow, as `/v1/plugin/version`. A registry that answers 429 to a key sending too fast
 gives the seconds to wait in `Retry-After`: a command waits them, then sends the request again,
-three times at most.
+three times at most. A command follows no redirect, and succeeds on the one status its route
+documents: 201 for `publish`, 204 for the two others.
 
 `publish` sends the current version in one `POST` request to `/v1/plugin/version`:
 
@@ -278,10 +279,10 @@ more. A second 409 fails the command: someone wrote the translations later.
 which it needs. It reads every version the registry holds from `/v1/plugin/versions/checksums`,
 page after page, keyed by plugin and version, since a version published during the read can repeat
 on the next page. It signs a new proof for each release of the plugin published before `--cutoff`,
-an RFC 3339 instant, from the digests of the modules the registry stores, and sends the proofs in
-batches of 100 to `/v1/plugin/versions/proofs`. It prints what it left out: the prereleases, and
-the releases published at or after the cutoff. A key that leaked is replaced this way: the runbook
-chooses the cutoff.
+an RFC 3339 instant compared to its last digit, from the digests of the modules the registry stores,
+and sends the proofs in batches of 100 to `/v1/plugin/versions/proofs`. It prints what it left out:
+the prereleases, and the releases published at or after the cutoff. A key that leaked is replaced
+this way: the runbook chooses the cutoff.
 
 Each command's request token names the permission of its route in `scope`:
 

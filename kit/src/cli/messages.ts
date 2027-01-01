@@ -51,11 +51,17 @@ export async function sendMessages(
   };
   let answer = await send(url, request, apiKey);
   if (answer.status === 409) {
-    await setTimeout(1000 - (Date.now() % 1000));
+    await nextSecond();
     answer = await send(url, request, apiKey);
   }
   if (answer.status === 404) throw new Error(`The registry holds no ${plugin.name}@${version}.`);
-  if (!answer.ok) throw refusal(answer);
+  if (answer.status !== 204) throw refusal(answer);
 
   return Object.keys(sent.languages);
+}
+
+/** Waits for the clock to reach its next second. A timer can wake before its time, so the clock decides. */
+async function nextSecond(): Promise<void> {
+  const next = (Math.floor(Date.now() / 1000) + 1) * 1000;
+  while (Date.now() < next) await setTimeout(next - Date.now());
 }

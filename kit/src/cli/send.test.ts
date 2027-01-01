@@ -18,7 +18,7 @@ describe("send", () => {
 
     const answer = await send(registry.url, { ...request, body: "{}" }, readApiKey({ [API_KEY_VARIABLE]: apiKey.pem }));
 
-    expect(answer).toEqual({ ok: true, status: 204, body: "" });
+    expect(answer).toEqual({ status: 204, body: "" });
     const [received] = registry.requests;
     expect(received).toMatchObject({ method: "PUT", url: "/v1/plugin/version/messages", body: "{}" });
     expect(received!.headers["content-type"]).toBe("application/json");
@@ -64,6 +64,16 @@ describe("send", () => {
     ]);
   });
 
+  it("returns a redirect as the answer, and follows it nowhere", async () => {
+    const registry = await startRegistry([
+      { status: 303, headers: { location: "/sign-in" } },
+      { status: 200, body: "<h1>Sign in</h1>" },
+    ]);
+
+    expect(await send(registry.url, { ...request, body: "{}" })).toEqual({ status: 303, body: "" });
+    expect(registry.requests).toHaveLength(1);
+  });
+
   it("waits the seconds of a 429, then sends again with a new token", async () => {
     const apiKey = makeApiKey();
     const registry = await startRegistry([{ status: 429, headers: { "retry-after": "1" } }, { status: 204 }]);
@@ -86,7 +96,7 @@ describe("send", () => {
     const registry = await startRegistry([{ status: 429, body: "slow down", headers: { "retry-after": "0" } }]);
     captureLog();
 
-    expect(await send(registry.url, request)).toEqual({ ok: false, status: 429, body: "slow down" });
+    expect(await send(registry.url, request)).toEqual({ status: 429, body: "slow down" });
     expect(registry.requests).toHaveLength(4);
   });
 
