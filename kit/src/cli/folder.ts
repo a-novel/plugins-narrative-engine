@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 
 import type { Json } from "@a-novel/plugins-narrative-engine-contract";
 
-import { parse as parseYaml } from "yaml";
+import { LineCounter, parseDocument, parse as parseYaml } from "yaml";
 
 /** A PluginVersion is one released version of a plugin, as its folder holds it. */
 export interface PluginVersion {
@@ -39,7 +39,7 @@ const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
  * version. The UI stays on disk for the build.
  *
  * @throws When the folder holds no manifest, when a file is not where the layout expects it, and
- *   when a file cannot be parsed.
+ *   when a file cannot be parsed or a JSON file repeats a name inside one object.
  */
 export function readPlugin(path: string): PluginFolder {
   // Numeric collation orders 1.10.0 after 1.9.0.
@@ -96,7 +96,27 @@ export function findTokens(path: string): string {
 function files(path: string, directory: string): Record<string, Json> {
   const paths = names(path, directory, ".json").map((name) => `${directory}/${name}.json`);
 
-  return Object.fromEntries(paths.map((file) => [file, read(path, file, JSON.parse)]));
+  return Object.fromEntries(paths.map((file) => [file, read(path, file, parseJson)]));
+}
+
+/**
+ * Decodes a JSON document that holds each name once in an object. `JSON.parse` keeps the last
+ * value of a repeated name without a word, so the registry would never see the repeat.
+ *
+ * JSON is YAML, whose parser reports a repeated name in any of its spellings, such as `"b"` and
+ * `"\u0062"`. `JSON.parse` alone decides what JSON is.
+ */
+function parseJson(text: string): Json {
+  const value = JSON.parse(text) as Json;
+
+  const lines = new LineCounter();
+  const repeat = parseDocument(text, { lineCounter: lines }).errors.find(({ code }) => code === "DUPLICATE_KEY");
+  if (repeat !== undefined) {
+    const { line, col } = lines.linePos(repeat.pos[0]);
+    throw new Error(`line ${line}, column ${col}: an object holds each name once.`);
+  }
+
+  return value;
 }
 
 /**

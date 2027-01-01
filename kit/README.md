@@ -56,6 +56,10 @@ version adds a manifest and leaves the earlier ones as they are, since instances
 Each version keeps its own languages, the current one included, so the translations of a published
 version can still change.
 
+A JSON file of the folder, a language or a fixture, holds each name once inside an object.
+`JSON.parse` keeps the last of two values without a word, and the registry refuses the repeat, so
+every command refuses such a file at its line and column.
+
 ### The UI module
 
 A UI module exports a
@@ -124,7 +128,8 @@ Each language of a version is one document, `i18n/<version>/<language>.json`, in
 [format of the contract](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#the-messages).
 The English of the version is the reference: every other language of that version holds exactly
 its keys. A new version starts from a copy of the languages of the version before it. The build,
-the preview and `publish` read those of the current version.
+the preview and `publish` read those of the current version. The file is named after the canonical
+spelling of the language's BCP 47 tag: `fr-FR.json`, never `fr_FR.json` or `FR-fr.json`.
 
 ### A migration
 
@@ -160,9 +165,10 @@ The package installs `plugin-kit`, which runs in the folder of a plugin.
 
 `check` lists every problem under its file, and fails when it finds one. It runs in two stages:
 
-1. Every language of a version holds the keys of that version's English, and every manifest follows
-   the rules of its format, its translation keys read in its own English. These are
-   `checkMessages` and `checkManifest` of the contract, which a tool can
+1. Every language of a version is named after its canonical BCP 47 tag and holds the keys of that
+   version's English, and every manifest follows the rules of its format, its translation keys read
+   in its own English. These are `isCanonicalLanguageTag`, `checkMessages` and `checkManifest` of
+   the contract, which a tool can
    [call itself](https://github.com/a-novel/plugins-narrative-engine/tree/master/contract#checking-a-version).
    The styles of the `ui` folder keep
    [uikit's token contract](#the-styles), which the check of the plugin's own tokens package

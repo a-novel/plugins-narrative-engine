@@ -58,6 +58,12 @@ describe("readPlugin", () => {
     expect(plugin.versions).toEqual([{ version: "1.1.0", manifest: expect.any(Object), fixtures: {}, languages: {} }]);
   });
 
+  it("reads a name that two objects each hold once", () => {
+    const plugin = readPlugin(copySample({ "fixtures/1.1.0/twice.json": '{"a": {"id": 1}, "b": {"id": 2}}' }));
+
+    expect(plugin.versions.at(-1)?.fixtures["fixtures/1.1.0/twice.json"]).toEqual({ a: { id: 1 }, b: { id: 2 } });
+  });
+
   const refused: [name: string, files: Record<string, string | null>, error: string][] = [
     ["no manifest", { versions: null }, "versions: a plugin needs the manifest of one version at least."],
     [
@@ -101,6 +107,23 @@ describe("readPlugin", () => {
       "i18n/en.json: no manifest declares this version.",
     ],
     ["a language that is not JSON", { "i18n/1.1.0/notes.txt": "" }, "i18n/1.1.0/notes.txt: expected a .json file."],
+    [
+      "a language that repeats a name",
+      { "i18n/1.1.0/fr.json": '{"title": "Exemple", "title": "Autre"}' },
+      "i18n/1.1.0/fr.json: line 1, column 22: an object holds each name once.",
+    ],
+    [
+      "a fixture that repeats a name deep inside it",
+      {
+        "fixtures/1.1.0/outline.json": '{\n  "beats": [\n    { "id": "opening", "notes": { "a": 1, "a": 2 } }\n  ]\n}',
+      },
+      "fixtures/1.1.0/outline.json: line 3, column 43: an object holds each name once.",
+    ],
+    [
+      "a name repeated in another spelling",
+      { "fixtures/1.1.0/outline.json": '{"beats": [], "\\u0062eats": []}' },
+      "fixtures/1.1.0/outline.json: line 1, column 15: an object holds each name once.",
+    ],
   ];
 
   it.each(refused)("refuses %s", (_, files, error) => {

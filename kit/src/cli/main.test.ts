@@ -59,6 +59,16 @@ describe("plugin-kit", () => {
     });
   });
 
+  it("fails on a file that repeats a name, which it names", () => {
+    const folder = copySample({ "i18n/1.0.0/en.json": '{"title": "Sample", "messages": {}, "messages": {}}' });
+
+    expect(run(folder, "check")).toEqual({
+      status: 1,
+      stdout: "",
+      stderr: "i18n/1.0.0/en.json: line 1, column 37: an object holds each name once.\n",
+    });
+  });
+
   it("builds the sample plugin to one UI module and one module per migration", () => {
     expect(run(SAMPLE, "build")).toEqual({ status: 0, stdout: "Built sample@1.1.0 to dist.\n", stderr: "" });
 
