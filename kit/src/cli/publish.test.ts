@@ -1,6 +1,7 @@
 import { makeApiKey, readToken } from "./apiKey.fixture.js";
 import { readPlugin } from "./folder.js";
 import { API_KEY_VARIABLE, publish, readApiKey } from "./publish.js";
+import { captureLog, startRegistry } from "./registry.fixture.js";
 import { SAMPLE, copySample } from "./sample.fixture.js";
 
 import { createHash, generateKeyPairSync } from "node:crypto";
@@ -34,7 +35,7 @@ beforeAll(async () => {
   });
 
   await new Promise<void>((resolve) => registry.listen(0, "127.0.0.1", resolve));
-  url = `http://127.0.0.1:${(registry.address() as AddressInfo).port}/v1/plugin/version`;
+  url = `http://127.0.0.1:${(registry.address() as AddressInfo).port}`;
 });
 
 afterAll(() => void registry.close());
@@ -162,11 +163,26 @@ describe("publish", () => {
     expect(await publish(readPlugin(copySample()), { url })).toEqual({ version: "1.1.0", published: false });
   });
 
-  it("fails on any other answer, with its status and its body", async () => {
-    answer = { status: 422, body: '{"field":"schema"}' };
+  it("waits out the rate of the registry", async () => {
+    const limited = await startRegistry([{ status: 429, headers: { "retry-after": "0" } }, { status: 201 }]);
+    captureLog();
+
+    expect(await publish(readPlugin(copySample()), { url: limited.url })).toEqual({
+      version: "1.1.0",
+      published: true,
+    });
+    expect(limited.requests).toHaveLength(2);
+  });
+
+  // A 200 is no publication: a page in front of the registry answers so.
+  it.each([
+    { status: 422, body: '{"field":"schema"}' },
+    { status: 200, body: "<h1>Sign in</h1>" },
+  ])("fails on any other answer, with its status and its body: $status", async (other) => {
+    answer = other;
 
     await expect(publish(readPlugin(copySample()), { url })).rejects.toThrow(
-      new Error('The registry answered 422: {"field":"schema"}')
+      new Error(`The registry answered ${other.status}: ${other.body}`)
     );
   });
 
@@ -178,7 +194,7 @@ describe("publish", () => {
     await new Promise((resolve) => closed.close(resolve));
 
     await expect(publish(readPlugin(copySample()), { url: `http://127.0.0.1:${port}` })).rejects.toThrow(
-      new RegExp(`^The registry does not answer at http://127\\.0\\.0\\.1:${port}: .*ECONNREFUSED`)
+      new RegExp(`^The registry does not answer at http://127\\.0\\.0\\.1:${port}/v1/plugin/version: .*ECONNREFUSED`)
     );
   });
 

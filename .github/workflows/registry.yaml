@@ -1,0 +1,95 @@
+name: registry
+
+# Sends the translations of plugin versions to the registry again, or signs its releases again with
+# a new key. Started by hand from master. The private key is a secret of the `release` environment
+# alone, whose reviewers approve each run, so neither command runs anywhere else.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: "messages sends the translations of a version; sign-again signs the releases published before the cutoff again"
+        required: true
+        type: choice
+        options: [messages, sign-again]
+      plugin:
+        description: "The plugin, as its folder is named. Every plugin when empty."
+        required: false
+        type: string
+        default: ""
+      version:
+        description: "messages only: the version, the current one when empty. Needs a plugin."
+        required: false
+        type: string
+        default: ""
+      cutoff:
+        description: "sign-again only, required: an RFC 3339 instant, such as 2026-12-09T12:00:00Z"
+        required: false
+        type: string
+        default: ""
+
+run-name: "${{ inputs.command }} ${{ inputs.plugin || 'every plugin' }}"
+
+jobs:
+  # Refuses inputs that do not go together before anyone is asked to approve the run.
+  check-inputs:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check the inputs
+        env:
+          COMMAND: ${{ inputs.command }}
+          PLUGIN: ${{ inputs.plugin }}
+          VERSION: ${{ inputs.version }}
+          CUTOFF: ${{ inputs.cutoff }}
+        run: |
+          set -euo pipefail
+          fail() {
+            echo "::error::$1"
+            exit 1
+          }
+
+          [[ "$GITHUB_REF" == refs/heads/master ]] || fail "The workflow runs from master."
+          [[ -z "$PLUGIN" || "$PLUGIN" =~ ^[a-z0-9-]+$ ]] || fail "plugin names the folder of a plugin."
+          if [[ "$COMMAND" == messages ]]; then
+            [[ -z "$CUTOFF" ]] || fail "cutoff is for sign-again alone."
+            [[ -z "$VERSION" || -n "$PLUGIN" ]] || fail "version needs a plugin."
+          else
+            [[ -z "$VERSION" ]] || fail "version is for messages alone."
+            [[ -n "$CUTOFF" ]] || fail "sign-again needs a cutoff."
+          fi
+
+  run:
+    needs: [check-inputs]
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: a-novel-kit/workflows/node-actions/setup-node@v1.87.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+      - run: pnpm build
+      # The private key reaches this step alone. The commands print none of it.
+      - name: Run the command
+        env:
+          PLUGIN_PUBLISH_PRIVATE_KEY: ${{ secrets.PLUGIN_PUBLISH_PRIVATE_KEY }}
+          REGISTRY_URL: ${{ vars.PLUGIN_REGISTRY_URL }}
+          COMMAND: ${{ inputs.command }}
+          PLUGIN: ${{ inputs.plugin }}
+          VERSION: ${{ inputs.version }}
+          CUTOFF: ${{ inputs.cutoff }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$REGISTRY_URL" ]]; then
+            echo "::error::The release environment sets no PLUGIN_REGISTRY_URL."
+            exit 1
+          fi
+
+          args=(--url "$REGISTRY_URL")
+          if [[ -n "$VERSION" ]]; then args+=(--version "$VERSION"); fi
+          if [[ -n "$CUTOFF" ]]; then args+=(--cutoff "$CUTOFF"); fi
+
+          # One plugin after the other, as the rate of the registry counts the requests of one key.
+          pnpm --filter "./plugins/${PLUGIN:-*}" --fail-if-no-match --workspace-concurrency=1 \
+            exec plugin-kit "$COMMAND" "${args[@]}"

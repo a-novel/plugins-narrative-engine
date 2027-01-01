@@ -1,5 +1,6 @@
 import manifest from "../../package.json" with { type: "json" };
 import { makeApiKey, readToken } from "./apiKey.fixture.js";
+import { startRegistry } from "./registry.fixture.js";
 import { SAMPLE, copySample } from "./sample.fixture.js";
 
 import { spawn, spawnSync } from "node:child_process";
@@ -15,16 +16,23 @@ import { describe, expect, it, onTestFinished } from "vitest";
 // The command as the package ships it, which `pnpm build` compiles.
 const COMMAND = fileURLToPath(new URL(`../../${manifest.bin["plugin-kit"]}`, import.meta.url));
 
+// The environment of the tests without an API key, so a command reads the one its test names or none.
+const ENVIRONMENT = { ...process.env, PLUGIN_PUBLISH_PRIVATE_KEY: undefined };
+
 /** Runs the command in the folder of a plugin. */
 function run(folder: string, ...args: string[]) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [COMMAND, ...args], { cwd: folder, encoding: "utf8" });
+  const { status, stdout, stderr } = spawnSync(process.execPath, [COMMAND, ...args], {
+    cwd: folder,
+    encoding: "utf8",
+    env: ENVIRONMENT,
+  });
 
   return { status, stdout, stderr };
 }
 
 /** Runs the command as `run` does, without blocking, so a registry of the test can answer it. */
 async function runAsync(folder: string, environment: Record<string, string>, ...args: string[]) {
-  const command = spawn(process.execPath, [COMMAND, ...args], { cwd: folder, env: { ...process.env, ...environment } });
+  const command = spawn(process.execPath, [COMMAND, ...args], { cwd: folder, env: { ...ENVIRONMENT, ...environment } });
   let stdout = "";
   let stderr = "";
   command.stdout.setEncoding("utf8").on("data", (text: string) => (stdout += text));
@@ -112,13 +120,92 @@ describe("plugin-kit", () => {
     });
   });
 
-  it.each([[[]], [["release"]], [["check", "build"]], [["publish"]]])(
-    "prints its usage for the arguments %j",
-    (args) => {
-      const { status, stdout, stderr } = run(SAMPLE, ...args);
+  it("sends the languages of a version with the API key of its environment, and prints none of it", async () => {
+    const apiKey = makeApiKey();
+    const registry = await startRegistry([{ status: 204 }]);
 
-      expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
-      expect(stderr).toContain("plugin-kit publish --url <url> [--prerelease <identifiers>]");
-    }
-  );
+    const ran = await runAsync(
+      SAMPLE,
+      { PLUGIN_PUBLISH_PRIVATE_KEY: apiKey.pem },
+      "messages",
+      "--url",
+      registry.url,
+      "--version",
+      "1.0.0"
+    );
+
+    expect(ran).toEqual({ status: 0, stdout: "sample@1.0.0 holds the languages of its folder: en, fr.\n", stderr: "" });
+    const token = registry.requests[0]!.headers.authorization!.replace(/^Bearer /, "");
+    expect(readToken(token, apiKey.publicKey).claims).toMatchObject({ scope: "narrative:plugin:messages:write" });
+    for (const secret of apiKey.secrets) expect(ran.stdout + ran.stderr).not.toContain(secret);
+  });
+
+  it("signs again with the API key of its environment, prints what it left out and none of the key", async () => {
+    const apiKey = makeApiKey();
+    const versions = [
+      { plugin: "sample", version: "1.0.0", uiChecksum: "0".repeat(64), publishedAt: "2026-12-01T08:00:00Z" },
+      { plugin: "sample", version: "1.1.0-dev.1", uiChecksum: "1".repeat(64), publishedAt: "2026-12-02T08:00:00Z" },
+    ];
+    const registry = await startRegistry(({ method }) =>
+      method === "GET" ? { status: 200, body: JSON.stringify({ versions, total: 2 }) } : { status: 204 }
+    );
+
+    const ran = await runAsync(
+      SAMPLE,
+      { PLUGIN_PUBLISH_PRIVATE_KEY: apiKey.pem },
+      "sign-again",
+      "--url",
+      registry.url,
+      "--cutoff",
+      "2026-12-09T12:00:00Z"
+    );
+
+    expect(ran).toEqual({
+      status: 0,
+      stdout:
+        "Signed again the releases of sample: 1.0.0.\n" +
+        "Left out its prereleases: 1.1.0-dev.1.\n" +
+        "Left out its releases published at or after 2026-12-09T12:00:00Z: none.\n",
+      stderr: "",
+    });
+    for (const secret of apiKey.secrets) expect(ran.stdout + ran.stderr).not.toContain(secret);
+  });
+
+  it("refuses to sign again without an API key, before any request", async () => {
+    const ran = await runAsync(
+      SAMPLE,
+      {},
+      "sign-again",
+      "--url",
+      "http://127.0.0.1:0",
+      "--cutoff",
+      "2026-12-09T12:00:00Z"
+    );
+
+    expect(ran).toEqual({
+      status: 1,
+      stdout: "",
+      stderr: "PLUGIN_PUBLISH_PRIVATE_KEY holds the key that signs again, and it is unset.\n",
+    });
+  });
+
+  it.each([
+    [[]],
+    [["release"]],
+    [["check", "build"]],
+    [["publish"]],
+    [["messages"]],
+    [["sign-again", "--url", "http://127.0.0.1:0"]],
+  ])("prints its usage for the arguments %j", (args) => {
+    const { status, stdout, stderr } = run(SAMPLE, ...args);
+
+    expect({ status, stdout }).toEqual({ status: 1, stdout: "" });
+    expect(stderr).toContain(
+      [
+        "  plugin-kit publish --url <registry> [--prerelease <identifiers>]",
+        "  plugin-kit messages --url <registry> [--version <version>]",
+        "  plugin-kit sign-again --url <registry> --cutoff <instant>",
+      ].join("\n")
+    );
+  });
 });
