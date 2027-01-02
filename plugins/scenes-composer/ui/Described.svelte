@@ -28,8 +28,10 @@ description is out of view. The header it describes is the trigger.
 </Tooltip>
 
 <style>
-  /* The bubble keeps the lines a writer broke. */
+  /* The bubble keeps the lines a writer broke, and breaks a word longer than it, such as an address:
+     nothing scrolls a bubble. */
   .description {
     white-space: pre-line;
+    overflow-wrap: anywhere;
   }
 </style>

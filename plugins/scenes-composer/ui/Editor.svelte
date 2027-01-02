@@ -39,7 +39,13 @@ text it took back.
   type Field = HTMLInputElement | HTMLTextAreaElement;
   // A text with the caret, or what is selected in it. An edit goes back to the one it started from,
   // and forth to the one it left.
-  type Snapshot = { text: string; start: number | null; end: number | null };
+  type Snapshot = {
+    text: string;
+    start: number | null;
+    end: number | null;
+    /** Which end of what is selected moves when a key extends it. */
+    direction: Field["selectionDirection"];
+  };
   type Step = { from: Snapshot; to: Snapshot };
 
   // How many states of the text an edit can go back to, and the pause that starts a new one.
@@ -55,10 +61,11 @@ text it took back.
   let before: Snapshot;
   let last = { kind: "", at: 0 };
 
-  const read = ({ value, selectionStart, selectionEnd }: Field): Snapshot => ({
+  const read = ({ value, selectionStart, selectionEnd, selectionDirection }: Field): Snapshot => ({
     text: value,
     start: selectionStart,
     end: selectionEnd,
+    direction: selectionDirection,
   });
 
   /**
@@ -96,9 +103,9 @@ text it took back.
 
     if (step) {
       into.push(step);
-      const { text, start, end } = forth ? step.to : step.from;
+      const { text, start, end, direction } = forth ? step.to : step.from;
       field.value = text;
-      field.setSelectionRange(start, end);
+      field.setSelectionRange(start, end, direction ?? undefined);
       // The next input starts a step of its own.
       last = { kind: "", at: 0 };
     } else if (!forth && !done) {

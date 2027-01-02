@@ -349,6 +349,19 @@ describe("the timeline", () => {
     await expect.element(view.getByRole("tooltip")).not.toBeInTheDocument();
   });
 
+  it("tells the whole of a description that holds a word longer than its bubble", async () => {
+    const content = tall();
+    content.beats[0]!.scenes[0]!.description = `https://example.com/${"harbor".repeat(11)}`;
+    const { view } = await mount(content);
+    await away(view);
+    await scrollTo(view, 400);
+
+    await view.getByRole("columnheader", { name: "The last ferry" }).hover();
+    const bubble = view.getByRole("tooltip");
+    await expect.element(bubble).toBeVisible();
+    expect(bubble.element().scrollWidth).toBeLessThanOrEqual(bubble.element().clientWidth);
+  });
+
   it("tells what describes a name with the focus, while its description is out of view", async () => {
     const { mounted, view } = await mount(tall());
     await away(view);
@@ -590,6 +603,22 @@ describe("editing a card in place", () => {
 
     await expect.element(field(view)).not.toBeInTheDocument();
     await expect.poll(() => saved().beats[0]!.scenes[1]!.cells).toHaveLength(1);
+  });
+
+  it("brings the whole field of a card clear of the names over it, wherever a click reaches the card", async () => {
+    const { mounted, view } = await mount(largeContent());
+    await page.viewport(1280, 600);
+    const place = cell(view, 0, 0);
+    await expect.element(place).toBeVisible();
+    const names = () => box(view.getByRole("row").nth(1)).bottom;
+
+    // The end of the card alone shows under the names of the columns.
+    scroller(view).scrollTo(0, box(place).bottom - names() - 16);
+    await expect.poll(() => box(place).top).toBeLessThan(names());
+    await place.click({ position: { x: 32, y: box(place).height - 8 } });
+
+    await expect.element(field(view)).toBeVisible();
+    expect(active(mounted)!.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.floor(names()));
   });
 
   it("breaks a line of notes on Enter, and ends the edit with Control and Enter", async () => {
@@ -1358,6 +1387,37 @@ describe("the keyboard", () => {
     expect(focused(mounted)).toBe("Add a beat");
   });
 
+  it("keeps the name of a layer clear of the names of the columns, which stay over what scrolls", async () => {
+    const { mounted, view } = await mount(largeContent());
+    await page.viewport(1280, 600);
+    await expect.element(view.getByRole("grid")).toBeVisible();
+
+    scroller(view).scrollTo(0, scroller(view).scrollHeight);
+    await view.getByRole("rowheader").last().click();
+    for (let up = 1; up < 10; up++) {
+      await userEvent.keyboard("{ArrowUp}");
+      const names = box(view.getByRole("row").nth(1));
+      expect(active(mounted)!.getBoundingClientRect().top).toBeGreaterThanOrEqual(Math.floor(names.bottom));
+    }
+    expect(active(mounted)).toBe(view.getByRole("rowheader").first().element());
+  });
+
+  it("brings the whole of a card clear of the names of the layers, even once a part of it shows", async () => {
+    const { mounted, view } = await mount(largeContent());
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}");
+
+    // The end of the first scene alone shows beside the names of the layers.
+    const place = cell(view, 0, 0);
+    const names = () => box(view.getByRole("rowheader").first()).right;
+    scroller(view).scrollTo(box(place).width / 2, 0);
+    await expect.poll(() => box(place).left).toBeLessThan(names());
+
+    await userEvent.keyboard("{ArrowDown}");
+    expect(active(mounted)).toBe(place.element());
+    expect(box(place).left).toBeGreaterThanOrEqual(Math.floor(names()));
+  });
+
   it("crosses the column of a beat without a scene, down to the layers and to what adds one", async () => {
     const { mounted, view } = await mount();
     const press = async (key: string) => (await userEvent.keyboard(`{${key}}`), focused(mounted));
@@ -1748,6 +1808,16 @@ describe("history", () => {
     await expect.element(field(view)).toHaveValue("Mara");
     await userEvent.keyboard(`${REDO}.`);
     await expect.element(field(view)).toHaveValue("Mara waits.");
+  });
+
+  it("gives a selection back with the end that a key moves", async () => {
+    const { view } = await mount(story());
+
+    // The selection goes from the end of the text back to its start, so the next key shortens it there.
+    await cell(view, 0, 0).click();
+    await field(view).fill("Night");
+    await userEvent.keyboard(`{Shift>}{Home}{/Shift}Day${UNDO}{Shift>}{ArrowRight}{/Shift}X`);
+    await expect.element(field(view)).toHaveValue("NX");
   });
 
   it("leaves undo to the browser in the fields of a dialog", async () => {
@@ -2143,6 +2213,88 @@ describe("a narrow box", () => {
     expect(saved().beats[0]!.scenes[1]!.cells).toEqual([expect.objectContaining({ text: "A letter arrives." })]);
   });
 
+  it("shows the scene in focus once its box narrows, and keeps it in view once its box widens", async () => {
+    const before = largeContent();
+    const { mounted, view, saved } = await mount(before);
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}{ArrowRight}{ArrowRight}{Enter}");
+    await submit(view, { Title: "The flood" });
+    await expect.poll(() => focused(mounted)).toBe("The flood");
+
+    mounted.target.style.inlineSize = "390px";
+    await expect.element(next(view)).toBeVisible();
+    await expect.element(header(view, "The flood")).toBeVisible();
+    expect(focused(mounted)).toBe("The flood");
+    await userEvent.keyboard(UNDO);
+    await expect.poll(saved).toEqual(before);
+
+    // The last scene stands far from the start of a wide timeline.
+    await userEvent.keyboard("{End}");
+    const last = active(mounted)!;
+    mounted.target.style.inlineSize = "";
+    await expect.element(next(view)).not.toBeInTheDocument();
+    expect(active(mounted)).toBe(last);
+    await expect.poll(() => last.getBoundingClientRect().right).toBeLessThanOrEqual(box(view.getByRole("grid")).right);
+    expect(last.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+  });
+
+  it("gives the focus to the card in view when its box narrows over the name of a layer", async () => {
+    const { mounted, view } = await mount(story());
+    await header(view, "Scene 2").click();
+    await userEvent.keyboard("{ArrowDown}{ArrowLeft}{ArrowLeft}");
+    expect(focused(mounted)).toBe("Scenes");
+
+    mounted.target.style.inlineSize = "390px";
+    await expect.element(next(view)).toBeVisible();
+    expect(focused(mounted)).toBe("Mara waits for a passenger.");
+  });
+
+  it("gives the focus to the timeline when its box widens over a button that turns the scenes", async () => {
+    const { mounted, view } = await mount(story());
+    mounted.target.style.inlineSize = "390px";
+    await next(view).click();
+    expect(focused(mounted)).toBe("Next scene");
+
+    mounted.target.style.inlineSize = "";
+    await expect.element(next(view)).not.toBeInTheDocument();
+    expect(focused(mounted)).toBe("Setup");
+  });
+
+  it("leaves the focus where a writer took it when its box narrows", async () => {
+    const { mounted, view } = await mount(story());
+    const elsewhere = document.body.appendChild(document.createElement("button"));
+    onTestFinished(() => elsewhere.remove());
+    await view.getByRole("rowheader", { name: "Characters" }).click();
+    elsewhere.focus();
+
+    mounted.target.style.inlineSize = "390px";
+    await expect.element(next(view)).toBeVisible();
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it("offers no size in a menu, and closes one that does once its box narrows", async () => {
+    const content = story();
+    content.beats[0]!.scenes[0]!.width = 64;
+    content.layers[2]!.height = 40;
+    const { mounted, view } = await mount(content);
+
+    await header(view, "The last ferry").click({ button: "right" });
+    await expect.element(view.getByRole("menuitem", { name: "Default width" })).toBeVisible();
+    mounted.target.style.inlineSize = "390px";
+    await expect.element(view.getByRole("menu")).not.toBeInTheDocument();
+    await expect.poll(() => focused(mounted)).toBe("The last ferry");
+
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(view.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+    expect(names(view.getByRole("menuitem"))).toEqual(["Edit", "Add a scene before", "Add a scene after", "Delete"]);
+    await userEvent.keyboard("{Escape}");
+
+    await view.getByRole("button", { name: "Names of the layers" }).click();
+    await view.getByRole("rowheader", { name: "Characters" }).click({ button: "right" });
+    await expect.element(view.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+    expect(names(view.getByRole("menuitem"))).toEqual(["Edit", "Delete"]);
+  });
+
   // The styles count the width in times the base text size, and to a fraction of a pixel.
   it.each([
     ["a larger base text", "800px", "18px"],
@@ -2522,6 +2674,24 @@ describe("a narrow box", () => {
     await userEvent.tab({ shift: true });
     await userEvent.keyboard(UNDO);
     await expect.poll(() => saved().layers).toHaveLength(LIMITS.layers - 1);
+  });
+
+  it("keeps what adds a layer in view under the layer it added, once its dialog gives the focus back", async () => {
+    const { mounted, view } = await phone(largeContent());
+    mounted.target.style.blockSize = "20rem";
+    await expect.element(next(view)).toBeVisible();
+
+    (view.getByRole("button", { name: "Add a layer" }).element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(view.getByRole("menuitem", { name: "Logline" })).toBeVisible();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(view.getByRole("dialog", { name: "Edit the layer" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+
+    await expect.poll(() => focused(mounted)).toBe("Add a layer");
+    expect(active(mounted)!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      Math.ceil(scroller(view).getBoundingClientRect().bottom)
+    );
   });
 
   it("leaves the sizes of a scene and of a layer, which it does not show, as they are", async () => {

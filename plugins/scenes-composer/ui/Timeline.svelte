@@ -98,13 +98,15 @@ of the layers over the cards.
   // The column the focus last stood in, which a move up to a beat and back down keeps.
   let column = 0;
 
-  // Whether the box is narrow, which the styles alone decide: the buttons that turn the scenes take
-  // no room in a wide one. The timeline then shows one column, `shown`, which follows the story when
-  // columns come and go.
-  let turns = $state(0);
-  const narrow = $derived(turns > 0);
+  // Whether the box is narrow, which the styles alone decide: they give the probe a width in a narrow
+  // box only. Everything else follows from here at once, so nothing hides what holds the focus before
+  // the focus can move.
+  let probe = $state(0);
+  const narrow = $derived(probe > 0);
+  // The one column a narrow box shows, which follows the story when columns come and go. A wide box
+  // shows them all, which 0 stands for.
   let current = $state(1);
-  const shown = $derived(Math.min(Math.max(current, 1), columns));
+  const shown = $derived(narrow ? Math.min(Math.max(current, 1), columns) : 0);
   // Whether a narrow box shows the names of the layers over the cards.
   let named = $state(false);
   // Where a finger went down in a narrow box.
@@ -237,6 +239,10 @@ of the layers over the cards.
    */
   const reachable = (stop: HTMLElement | null | undefined) =>
     stop?.checkVisibility() && !stop.matches(":disabled") ? stop : undefined;
+
+  /** Brings the whole of an element into view, clear of the names that stay over the timeline. */
+  const reveal = (element: Element | null | undefined) =>
+    element?.scrollIntoView({ block: "nearest", inline: "nearest" });
 
   /**
    * Gives the focus to the first of these that can take it, or else to the one the Tab key reaches:
@@ -524,17 +530,18 @@ of the layers over the cards.
           ? sceneActions(item.beat, item.scene, item.place, item.name)
           : layerActions(item.layer, item.name);
 
-    return { label: fill(text.actions.of, { name: item.name }), items };
+    // A narrow box shows no size: an action on one would change what only a wide box shows.
+    const offered = narrow ? items.filter(({ id }) => !["sizes", "width", "height"].includes(id)) : items;
+
+    return { label: fill(text.actions.of, { name: item.name }), items: offered };
   }
 
-  // A narrow box has no menu: the dialog of an item lists what its menu would, the edit aside, which
-  // the dialog is. A sizes action has nothing to act on there, and a place without a card has no
-  // action at all, as it has no menu in a wide box.
+  // A tap opens no menu: in a narrow box the dialog of an item lists what its menu would, the edit
+  // aside, which the dialog is. A place without a card has no action, as it has no menu.
   const options = $derived(
     narrow && edited && !(edited.kind === "card" && edited.text === "")
       ? (actionsOf(edited.id)?.items ?? []).filter(
-          (item): item is ActionMenuAction =>
-            item.kind !== "separator" && !["edit", "width", "height"].includes(item.id)
+          (item): item is ActionMenuAction => item.kind !== "separator" && item.id !== "edit"
         )
       : []
   );
@@ -639,19 +646,24 @@ of the layers over the cards.
   }
 
   function onfocusin(event: FocusEvent) {
-    const stop = (event.target as HTMLElement).closest<HTMLElement>("[data-row]");
+    const target = event.target as HTMLElement;
+    const stop = target.closest<HTMLElement>("[data-row]");
     if (!stop) return;
 
     const start = Number(stop.dataset.col);
     if (column < start || column >= start + Number(stop.dataset.span ?? 1)) column = start;
-    // A box that narrows during an edit, as a tablet that turns does, shows the scene of its card, which
-    // keeps the focus. The arrows alone change nothing here: every card reads what a narrow box shows.
-    if (!narrow && editing !== undefined) current = column;
+    // A box that narrows, as a tablet that turns does, shows the scene the focus stands in.
+    if (!narrow && column > 0) current = column;
 
-    if (stop === reached) return;
-    reached?.setAttribute("tabindex", "-1");
-    stop.setAttribute("tabindex", "0");
-    reached = stop;
+    if (stop !== reached) {
+      reached?.setAttribute("tabindex", "-1");
+      stop.setAttribute("tabindex", "0");
+      reached = stop;
+    }
+
+    // A browser scrolls to what takes the focus, but not when a part of it shows already, nor when a
+    // dialog gives the focus back. Under a pointer nothing moves: its click would land elsewhere.
+    if (target.matches(":focus-visible")) reveal(target);
   }
 
   // A pointer goes straight to the text of a card, or of a place without one. The band of a card
@@ -724,28 +736,50 @@ of the layers over the cards.
     drag = stretching = swipe = undefined;
   }
 
+  // What holds the focus before the timeline is drawn anew: a browser takes the focus away from what
+  // the styles hide as soon as anything reads them.
+  let held: HTMLElement | null | undefined;
+  $effect.pre(() => {
+    void [content, shown, named];
+    held = grid?.querySelector<HTMLElement>(":focus");
+  });
+
   // The Tab key reaches the grid through one header or card: the last one that held the focus, or the
-  // first one that can take it. An edit, a turn to another scene or a narrower box can hide or disable
-  // what the key reaches, and what holds the focus. The focus then stays in the grid, where the keys
-  // of the composer still reach it: a button that turned to an end of the story leaves it to the other.
+  // first one that can take it. An edit, a turn to another scene or a box that changes its width can
+  // hide or disable what the key reaches, and what holds the focus. The focus then stays in the grid,
+  // where the keys of the composer still reach it.
   $effect(() => {
-    void [content, narrow, shown, named];
+    void [content, shown, named];
     if (!reachable(reached)) {
       reached?.setAttribute("tabindex", "-1");
       reached = Array.from(grid?.querySelectorAll<HTMLElement>("[data-row]") ?? []).find(reachable);
       reached?.setAttribute("tabindex", "0");
     }
 
-    const held = grid?.querySelector<HTMLElement>(":focus");
-    if (held && !reachable(held))
-      untrack(() => settle(...(held.closest(".turn")?.querySelectorAll<HTMLElement>("button") ?? [])));
+    // What is gone leaves the focus to the edit that took it away.
+    if (!held?.isConnected || reachable(held)) return;
+
+    // The button of a header leaves the focus to the header, the name of a layer to the card in view on
+    // its track, and a button that turned to an end of the story to the one that turns back.
+    const stop = held.closest<HTMLElement>("[data-row]");
+    const near = stop
+      ? [stop, stopAt(Number(stop.dataset.row), shown)]
+      : (held.closest(".turn")?.querySelectorAll<HTMLElement>("button") ?? []);
+    untrack(() => settle(...near));
+  });
+
+  // A box that turns narrow or wide draws the timeline anew, and what holds the focus stays in view.
+  $effect(() => {
+    void narrow;
+    reveal(grid?.querySelector(":focus"));
   });
 
   // Undo and redo reach the composer from an open menu, whose actions hold what it opened on: where an
-  // item stood, and how many there were. A menu closes rather than act on a content that is gone. The
-  // one that adds a layer gives the focus back to its button, unless the list is full.
+  // item stood, and how many there were. A menu closes rather than act on a content that is gone, or on
+  // a size a box that narrowed shows no more. The one that adds a layer gives the focus back to its
+  // button, unless the list is full.
   $effect(() => {
-    void content;
+    void [content, narrow];
     untrack(() => {
       menu.close();
       if (!layerMenu.state.open) return;
@@ -756,319 +790,322 @@ of the layers over the cards.
   });
 </script>
 
-<div class="timeline" onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
-  <!-- svelte-ignore a11y_interactive_supports_focus: a grid gives the focus to one of its headers or cards. -->
-  <div
-    bind:this={grid}
-    class={["grid", { named }]}
-    role="grid"
-    aria-label={text.label}
-    style:--template={template}
-    style:--head="{head}px"
-    {onkeydown}
-    {onfocusin}
-    {onclick}
-    {ondblclick}
-    {onpointerdown}
-    {onpointermove}
-    {onpointerup}
-    onpointercancel={() => (drag = stretching = swipe = undefined)}
-    oncontextmenu={openMenu}
-  >
-    <!-- The names of the beats stay in view. What describes them scrolls away with the tracks. -->
-    <div class="row names" role="row" bind:offsetHeight={head}>
-      <div class="corner" role="presentation"></div>
-      {#each content.beats as beat, index (beat.id)}
-        {const name = $derived(beatName(beat, index))}
-        {const span = $derived(Math.max(beat.scenes.length, 1))}
-        {const start = $derived(starts[index]!.column)}
-        <Described description={beat.description} hidden={scrolled}>
-          {#snippet trigger(attributes)}
-            <div
-              {...attributes}
-              class={["beat", { shown: shown >= start && shown < start + span }]}
-              role="columnheader"
-              aria-label={name}
-              aria-colspan={span}
-              aria-haspopup="menu"
-              tabindex="-1"
-              style:--span={span}
-              data-row="0"
-              data-col={start}
-              data-span={span}
-              data-key={beat.id}
-            >
-              <div class="pin heading">
-                <span class={["title", { untitled: !beat.title }]}>{name}</span>
-                <span class="tools">
-                  <IconButton
-                    label={text.scenes.add}
-                    title={text.scenes.add}
-                    variant="ghost"
-                    tone="neutral"
-                    size="sm"
-                    tabindex={-1}
-                    disabled={beat.scenes.length >= LIMITS.items}
-                    onclick={() => added(composer.addScene(beat.id, beat.scenes.length))}
-                  >
-                    <Plus size="var(--icon-size-sm)" aria-hidden="true" />
-                  </IconButton>
-                </span>
-              </div>
-            </div>
-          {/snippet}
-        </Described>
-      {/each}
-      <div class="end" role="gridcell">
-        <Button
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          tabindex={-1}
-          data-row="0"
-          data-col={columns + 1}
-          disabled={content.beats.length >= LIMITS.items}
-          onclick={() => added(composer.addBeat(content.beats.length))}
-        >
-          <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.beats.add}
-        </Button>
-      </div>
-    </div>
-
-    <div class="row about" role="presentation">
-      <div class="corner"></div>
-      {#each content.beats as beat, index (beat.id)}
-        {const span = $derived(Math.max(beat.scenes.length, 1))}
-        {const start = $derived(starts[index]!.column)}
-        <div class={["described", { shown: shown >= start && shown < start + span }]} style:--span={span}>
-          {#if beat.description}<p class="pin description">{beat.description}</p>{/if}
-        </div>
-      {/each}
-      <div class="end"></div>
-    </div>
-
-    <!-- The names of the scenes stay in view under those of the beats. -->
-    <div class="row names scenes" role="row">
-      <div class="corner" role="presentation"></div>
-      {#each content.beats as beat, index (beat.id)}
-        {#each beat.scenes as scene, place (scene.id)}
-          {const name = $derived(sceneName(scene, starts[index]!.before + place + 1))}
-          {const col = $derived(starts[index]!.column + place)}
-          <Described description={scene.description} hidden={scrolled}>
+<div class="frame">
+  <div class="probe" bind:clientWidth={probe}></div>
+  <div class={["timeline", { narrow }]} onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
+    <!-- svelte-ignore a11y_interactive_supports_focus: a grid gives the focus to one of its headers or cards. -->
+    <div
+      bind:this={grid}
+      class={["grid", { named }]}
+      role="grid"
+      aria-label={text.label}
+      style:--template={template}
+      style:--head="{head}px"
+      {onkeydown}
+      {onfocusin}
+      {onclick}
+      {ondblclick}
+      {onpointerdown}
+      {onpointermove}
+      {onpointerup}
+      onpointercancel={() => (drag = stretching = swipe = undefined)}
+      oncontextmenu={openMenu}
+    >
+      <!-- The names of the beats stay in view. What describes them scrolls away with the tracks. -->
+      <div class="row names" role="row" bind:offsetHeight={head}>
+        <div class="corner" role="presentation"></div>
+        {#each content.beats as beat, index (beat.id)}
+          {const name = $derived(beatName(beat, index))}
+          {const span = $derived(Math.max(beat.scenes.length, 1))}
+          {const start = $derived(starts[index]!.column)}
+          <Described description={beat.description} hidden={scrolled}>
             {#snippet trigger(attributes)}
               <div
                 {...attributes}
-                class={["scene", { shown: shown === col }]}
+                class={["beat", { shown: shown >= start && shown < start + span }]}
                 role="columnheader"
                 aria-label={name}
+                aria-colspan={span}
                 aria-haspopup="menu"
                 tabindex="-1"
-                data-row="1"
-                data-col={col}
-                data-key={scene.id}
+                style:--span={span}
+                data-row="0"
+                data-col={start}
+                data-span={span}
+                data-key={beat.id}
               >
-                <div class="heading">
-                  <span class={["title", { untitled: !scene.title }]}>{name}</span>
+                <div class="pin heading">
+                  <span class={["title", { untitled: !beat.title }]}>{name}</span>
+                  <span class="tools">
+                    <IconButton
+                      label={text.scenes.add}
+                      title={text.scenes.add}
+                      variant="ghost"
+                      tone="neutral"
+                      size="sm"
+                      tabindex={-1}
+                      disabled={beat.scenes.length >= LIMITS.items}
+                      onclick={() => added(composer.addScene(beat.id, beat.scenes.length))}
+                    >
+                      <Plus size="var(--icon-size-sm)" aria-hidden="true" />
+                    </IconButton>
+                  </span>
                 </div>
-                <span class="grip" data-grip="width" data-id={scene.id} aria-hidden="true"></span>
               </div>
             {/snippet}
           </Described>
-        {:else}
-          <!-- A beat without a scene keeps its column, which offers the first one. -->
-          <div class={["scene", { shown: shown === starts[index]!.column }]} role="gridcell">
-            <Button
-              variant="ghost"
-              tone="neutral"
-              size="sm"
-              tabindex={-1}
-              data-row="1"
-              data-col={starts[index]!.column}
-              onclick={() => added(composer.addScene(beat.id, 0))}
-            >
-              <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.scenes.add}
-            </Button>
-          </div>
         {/each}
-      {/each}
-      <div class="end" role="presentation"></div>
-      <!-- A narrow box shows one scene: these move to the next one as a swipe does, and show the
-           names of the layers over the cards. -->
-      <div class="turn" role="gridcell" bind:clientWidth={turns}>
-        <IconButton
-          label={text.scenes.previous}
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          disabled={shown <= 1}
-          onclick={() => turn(-1)}
-        >
-          <ChevronLeft size="var(--icon-size-sm)" aria-hidden="true" />
-        </IconButton>
-        <IconButton
-          label={text.scenes.next}
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          disabled={shown >= columns}
-          onclick={() => turn(1)}
-        >
-          <ChevronRight size="var(--icon-size-sm)" aria-hidden="true" />
-        </IconButton>
-        <IconButton
-          label={text.layers.names}
-          variant="ghost"
-          tone="neutral"
-          size="sm"
-          aria-pressed={named}
-          onclick={() => (named = !named)}
-        >
-          <Layers size="var(--icon-size-sm)" aria-hidden="true" />
-        </IconButton>
-      </div>
-    </div>
-
-    <div class="row about" role="presentation">
-      <div class="corner"></div>
-      {#each content.beats as beat, index (beat.id)}
-        {#each beat.scenes as scene, place (scene.id)}
-          <div class={["described", { shown: shown === starts[index]!.column + place }]}>
-            {#if scene.description}<p class="description">{scene.description}</p>{/if}
-          </div>
-        {:else}
-          <div class={["described", { shown: shown === starts[index]!.column }]}></div>
-        {/each}
-      {/each}
-      <div class="end"></div>
-    </div>
-
-    <div class="tracks" role="rowgroup">
-      {#each content.layers as layer, line (layer.id)}
-        {const name = $derived(layerName(layer))}
-        {const height = $derived(heightOf(layer))}
-        {const edits = $derived(layer.kind === "notes" || layer.kind === "logline")}
-        <!-- A track carries the color of its layer to its header and to its cards. -->
-        <div
-          class="row track {layer.kind}"
-          role="row"
-          style={customColorStyle(layer.color)}
-          style:--height={height === undefined ? undefined : length(height)}
-        >
-          <div
-            class="layer"
-            role="rowheader"
-            aria-label={name}
-            aria-haspopup="menu"
-            tabindex="-1"
-            data-row={line + 2}
-            data-col="0"
-            data-key={layer.id}
+        <div class="end" role="gridcell">
+          <Button
+            variant="ghost"
+            tone="neutral"
+            size="sm"
+            tabindex={-1}
+            data-row="0"
+            data-col={columns + 1}
+            disabled={content.beats.length >= LIMITS.items}
+            onclick={() => added(composer.addBeat(content.beats.length))}
           >
-            <div class="block">
-              <span class="title">{name}</span>
-              <span class="kind">{layer.label || text.layers.kinds[layer.kind]}</span>
-            </div>
-            <span class="grip" data-grip="height" data-id={layer.id} aria-hidden="true"></span>
-          </div>
-
-          {#each content.beats as beat, index (beat.id)}
-            {#each beat.scenes as scene, place (scene.id)}
-              {const cell = $derived(scene.cells.find((held) => held.layer === layer.id))}
-              {const key = $derived(`${scene.id}/${layer.id}`)}
-              {const filled = $derived(written(cell))}
-              {const col = $derived(starts[index]!.column + place)}
-              <div
-                class={[
-                  "cell",
-                  {
-                    last: place === beat.scenes.length - 1,
-                    written: filled,
-                    empty: !filled && editing !== key,
-                    shown: shown === col,
-                  },
-                ]}
-                role="gridcell"
-                aria-haspopup={filled && edits ? "menu" : undefined}
-                tabindex="-1"
-                data-row={line + 2}
-                data-col={col}
-                data-key={edits ? key : undefined}
-              >
-                {#if filled || editing === key}
-                  <div class={["card", { editing: editing === key }]}>
-                    <div class="band"></div>
-                    <div class="body">
-                      {#if editing === key && (layer.kind === "notes" || layer.kind === "logline")}
-                        {const kind = $derived(layer.kind)}
-                        {const held = $derived(cell?.kind === kind ? cell.text : "")}
-                        <Editor
-                          value={held}
-                          label={fill(text.cells.label, {
-                            layer: name,
-                            scene: sceneName(scene, starts[index]!.before + place + 1),
-                          })}
-                          maxlength={LIMITS[kind]}
-                          wraps
-                          breaks={kind === "notes"}
-                          ondone={(wrote, move) => {
-                            if (wrote !== held) composer.writeCell(scene.id, layer.id, kind, wrote);
-                            void leave(key, move);
-                          }}
-                          onpast={(typed) => {
-                            if (typed !== held) composer.unwriteCell(scene.id, layer.id, kind, typed);
-                            composer.undo();
-                            void leave(key, "stay");
-                          }}
-                        />
-                      {:else if cell?.kind === "script"}
-                        {const { excerpt, count } = $derived(script(cell))}
-                        <p class="text">{excerpt}</p>
-                        <p class="count">{count}</p>
-                      {:else if cell}
-                        <p class="text">{cell.text.slice(0, EXCERPT)}</p>
-                      {/if}
-                    </div>
-                  </div>
-                {/if}
-              </div>
-            {:else}
-              <!-- A beat without a scene keeps a place on each track, which the arrows cross to reach
-                   the layers. -->
-              <div
-                class={["cell last empty", { shown: shown === starts[index]!.column }]}
-                role="gridcell"
-                tabindex="-1"
-                data-row={line + 2}
-                data-col={starts[index]!.column}
-              ></div>
-            {/each}
-          {/each}
-          <div class="end" role="presentation"></div>
+            <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.beats.add}
+          </Button>
         </div>
-      {/each}
-    </div>
+      </div>
 
-    <div class="foot" role="row">
-      <div class="add" role="gridcell">
-        <ActionMenu label={text.layers.add} items={addedLayers} controller={layerMenu} align="start">
-          {#snippet trigger(attributes)}
-            <!-- The arrows move across the grid: the way up leaves the button, whose menu opens on
-                 the way down. -->
-            <Button
-              {...attributes}
-              variant="ghost"
-              tone="neutral"
-              size="sm"
-              tabindex={-1}
-              data-row={foot}
+      <div class="row about" role="presentation">
+        <div class="corner"></div>
+        {#each content.beats as beat, index (beat.id)}
+          {const span = $derived(Math.max(beat.scenes.length, 1))}
+          {const start = $derived(starts[index]!.column)}
+          <div class={["described", { shown: shown >= start && shown < start + span }]} style:--span={span}>
+            {#if beat.description}<p class="pin description">{beat.description}</p>{/if}
+          </div>
+        {/each}
+        <div class="end"></div>
+      </div>
+
+      <!-- The names of the scenes stay in view under those of the beats. -->
+      <div class="row names scenes" role="row">
+        <div class="corner" role="presentation"></div>
+        {#each content.beats as beat, index (beat.id)}
+          {#each beat.scenes as scene, place (scene.id)}
+            {const name = $derived(sceneName(scene, starts[index]!.before + place + 1))}
+            {const col = $derived(starts[index]!.column + place)}
+            <Described description={scene.description} hidden={scrolled}>
+              {#snippet trigger(attributes)}
+                <div
+                  {...attributes}
+                  class={["scene", { shown: shown === col }]}
+                  role="columnheader"
+                  aria-label={name}
+                  aria-haspopup="menu"
+                  tabindex="-1"
+                  data-row="1"
+                  data-col={col}
+                  data-key={scene.id}
+                >
+                  <div class="heading">
+                    <span class={["title", { untitled: !scene.title }]}>{name}</span>
+                  </div>
+                  <span class="grip" data-grip="width" data-id={scene.id} aria-hidden="true"></span>
+                </div>
+              {/snippet}
+            </Described>
+          {:else}
+            <!-- A beat without a scene keeps its column, which offers the first one. -->
+            <div class={["scene", { shown: shown === starts[index]!.column }]} role="gridcell">
+              <Button
+                variant="ghost"
+                tone="neutral"
+                size="sm"
+                tabindex={-1}
+                data-row="1"
+                data-col={starts[index]!.column}
+                onclick={() => added(composer.addScene(beat.id, 0))}
+              >
+                <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.scenes.add}
+              </Button>
+            </div>
+          {/each}
+        {/each}
+        <div class="end" role="presentation"></div>
+        <!-- A narrow box shows one scene: these move to the next one as a swipe does, and show the
+           names of the layers over the cards. -->
+        <div class="turn" role="gridcell">
+          <IconButton
+            label={text.scenes.previous}
+            variant="ghost"
+            tone="neutral"
+            size="sm"
+            disabled={shown <= 1}
+            onclick={() => turn(-1)}
+          >
+            <ChevronLeft size="var(--icon-size-sm)" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label={text.scenes.next}
+            variant="ghost"
+            tone="neutral"
+            size="sm"
+            disabled={shown >= columns}
+            onclick={() => turn(1)}
+          >
+            <ChevronRight size="var(--icon-size-sm)" aria-hidden="true" />
+          </IconButton>
+          <IconButton
+            label={text.layers.names}
+            variant="ghost"
+            tone="neutral"
+            size="sm"
+            aria-pressed={named}
+            onclick={() => (named = !named)}
+          >
+            <Layers size="var(--icon-size-sm)" aria-hidden="true" />
+          </IconButton>
+        </div>
+      </div>
+
+      <div class="row about" role="presentation">
+        <div class="corner"></div>
+        {#each content.beats as beat, index (beat.id)}
+          {#each beat.scenes as scene, place (scene.id)}
+            <div class={["described", { shown: shown === starts[index]!.column + place }]}>
+              {#if scene.description}<p class="description">{scene.description}</p>{/if}
+            </div>
+          {:else}
+            <div class={["described", { shown: shown === starts[index]!.column }]}></div>
+          {/each}
+        {/each}
+        <div class="end"></div>
+      </div>
+
+      <div class="tracks" role="rowgroup">
+        {#each content.layers as layer, line (layer.id)}
+          {const name = $derived(layerName(layer))}
+          {const height = $derived(heightOf(layer))}
+          {const edits = $derived(layer.kind === "notes" || layer.kind === "logline")}
+          <!-- A track carries the color of its layer to its header and to its cards. -->
+          <div
+            class="row track {layer.kind}"
+            role="row"
+            style={customColorStyle(layer.color)}
+            style:--height={height === undefined ? undefined : length(height)}
+          >
+            <div
+              class="layer"
+              role="rowheader"
+              aria-label={name}
+              aria-haspopup="menu"
+              tabindex="-1"
+              data-row={line + 2}
               data-col="0"
-              disabled={content.layers.length >= LIMITS.layers}
-              onkeydown={(event: KeyboardEvent) => event.key === "ArrowUp" || attributes.onkeydown(event)}
+              data-key={layer.id}
             >
-              <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.layers.add}
-            </Button>
-          {/snippet}
-        </ActionMenu>
+              <div class="block">
+                <span class="title">{name}</span>
+                <span class="kind">{layer.label || text.layers.kinds[layer.kind]}</span>
+              </div>
+              <span class="grip" data-grip="height" data-id={layer.id} aria-hidden="true"></span>
+            </div>
+
+            {#each content.beats as beat, index (beat.id)}
+              {#each beat.scenes as scene, place (scene.id)}
+                {const cell = $derived(scene.cells.find((held) => held.layer === layer.id))}
+                {const key = $derived(`${scene.id}/${layer.id}`)}
+                {const filled = $derived(written(cell))}
+                {const col = $derived(starts[index]!.column + place)}
+                <div
+                  class={[
+                    "cell",
+                    {
+                      last: place === beat.scenes.length - 1,
+                      written: filled,
+                      empty: !filled && editing !== key,
+                      shown: shown === col,
+                    },
+                  ]}
+                  role="gridcell"
+                  aria-haspopup={filled && edits ? "menu" : undefined}
+                  tabindex="-1"
+                  data-row={line + 2}
+                  data-col={col}
+                  data-key={edits ? key : undefined}
+                >
+                  {#if filled || editing === key}
+                    <div class={["card", { editing: editing === key }]}>
+                      <div class="band"></div>
+                      <div class="body">
+                        {#if editing === key && (layer.kind === "notes" || layer.kind === "logline")}
+                          {const kind = $derived(layer.kind)}
+                          {const held = $derived(cell?.kind === kind ? cell.text : "")}
+                          <Editor
+                            value={held}
+                            label={fill(text.cells.label, {
+                              layer: name,
+                              scene: sceneName(scene, starts[index]!.before + place + 1),
+                            })}
+                            maxlength={LIMITS[kind]}
+                            wraps
+                            breaks={kind === "notes"}
+                            ondone={(wrote, move) => {
+                              if (wrote !== held) composer.writeCell(scene.id, layer.id, kind, wrote);
+                              void leave(key, move);
+                            }}
+                            onpast={(typed) => {
+                              if (typed !== held) composer.unwriteCell(scene.id, layer.id, kind, typed);
+                              composer.undo();
+                              void leave(key, "stay");
+                            }}
+                          />
+                        {:else if cell?.kind === "script"}
+                          {const { excerpt, count } = $derived(script(cell))}
+                          <p class="text">{excerpt}</p>
+                          <p class="count">{count}</p>
+                        {:else if cell}
+                          <p class="text">{cell.text.slice(0, EXCERPT)}</p>
+                        {/if}
+                      </div>
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <!-- A beat without a scene keeps a place on each track, which the arrows cross to reach
+                   the layers. -->
+                <div
+                  class={["cell last empty", { shown: shown === starts[index]!.column }]}
+                  role="gridcell"
+                  tabindex="-1"
+                  data-row={line + 2}
+                  data-col={starts[index]!.column}
+                ></div>
+              {/each}
+            {/each}
+            <div class="end" role="presentation"></div>
+          </div>
+        {/each}
+      </div>
+
+      <div class="foot" role="row">
+        <div class="add" role="gridcell">
+          <ActionMenu label={text.layers.add} items={addedLayers} controller={layerMenu} align="start">
+            {#snippet trigger(attributes)}
+              <!-- The arrows move across the grid: the way up leaves the button, whose menu opens on
+                 the way down. -->
+              <Button
+                {...attributes}
+                variant="ghost"
+                tone="neutral"
+                size="sm"
+                tabindex={-1}
+                data-row={foot}
+                data-col="0"
+                disabled={content.layers.length >= LIMITS.layers}
+                onkeydown={(event: KeyboardEvent) => event.key === "ArrowUp" || attributes.onkeydown(event)}
+              >
+                <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.layers.add}
+              </Button>
+            {/snippet}
+          </ActionMenu>
+        </div>
       </div>
     </div>
   </div>
@@ -1213,14 +1250,31 @@ of the layers over the cards.
 
 <style>
   /* The timeline takes the room its composer leaves and scrolls both ways inside it, so the names of
-     its columns and its two scrollbars stay within reach. Its own width tells a narrow box from a
-     wide one: it reads no size of the screen. */
+     its columns and its two scrollbars stay within reach. The width of its frame, which no scrollbar
+     changes, tells a narrow box from a wide one: it reads no size of the screen. */
+  .frame {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    container-type: inline-size;
+    min-block-size: 0;
+  }
+
+  .probe {
+    display: none;
+  }
+
+  @container not (min-width: 48rem) {
+    .probe {
+      display: block;
+    }
+  }
+
   .timeline {
     /* The column of the layers, which a narrow box shortens, and the column of a scene. */
     --side: min(calc(var(--size-24) + var(--size-16)), 38cqi);
     --scene: calc(var(--size-24) + var(--size-24));
     flex: 1;
-    container-type: inline-size;
     isolation: isolate;
     min-block-size: 0;
     overflow: auto;
@@ -1327,14 +1381,18 @@ of the layers over the cards.
   }
 
   /* What takes the focus scrolls into view clear of what stays over it: the layers, and the names
-     of the columns over a card. A beat wider than the screen would otherwise slide under the layers. */
+     of the columns over a card, its field or the name of a layer. A beat wider than the screen would
+     otherwise slide under the layers. */
   .beat,
   .scene,
-  .cell {
+  .cell,
+  .cell :global(textarea) {
     scroll-margin-inline-start: var(--side);
   }
 
-  .cell {
+  .layer,
+  .cell,
+  .cell :global(textarea) {
     scroll-margin-block-start: calc(2 * var(--head));
   }
 
@@ -1683,7 +1741,7 @@ of the layers over the cards.
 
   /* A narrow box shows one scene at a time, at its whole width, and never scrolls across: a finger
      that goes across is a swipe, which the page must not take for a scroll. */
-  @container not (min-width: 48rem) {
+  .narrow {
     .grid,
     .tracks,
     .row,
