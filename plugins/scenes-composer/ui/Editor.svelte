@@ -4,7 +4,7 @@ The field a card turns into while it is edited. It takes the place and the text 
 edits, and reports once: on a key that leaves it, or when the focus goes elsewhere.
 
 It keeps its own history of the typing, in place of the browser's: undo takes back a word, a pause
-or a paste at a time, then hands over to the edits made before this one.
+or a paste at a time, then hands over to the edits made before this one, with the text it took back.
 -->
 <script lang="ts" module>
   /** Where the focus goes once an edit ends: back to the item, or on to the one beside it. */
@@ -25,8 +25,11 @@ or a paste at a time, then hands over to the edits made before this one.
     breaks?: boolean;
     /** Receives the text when the edit ends. Without a move, the focus already went elsewhere. */
     ondone: (text: string, move?: Move) => void;
-    /** Called once undo has taken back all the typing of this edit and is asked for more. */
-    onpast?: () => void;
+    /**
+     * Called once undo has taken back all the typing of this edit and is asked for more, with the
+     * text the field held before undo took any of it back.
+     */
+    onpast?: (typed: string) => void;
   }
 
   let { value, label, placeholder, maxlength, wraps = false, breaks = false, ondone, onpast }: Props = $props();
@@ -64,6 +67,9 @@ or a paste at a time, then hands over to the edits made before this one.
     future.length = 0;
   }
 
+  /** Reads a text as an edit gives it: a pasted text can break a line that Enter cannot. */
+  const given = (text: string) => (breaks ? text : text.replace(/\s*[\r\n]+\s*/g, " "));
+
   /** Moves the text one state back or forth. With nothing of this edit left to take back, it ends. */
   function travel(field: Field, forth: boolean) {
     const [from, to] = forth ? [future, past] : [past, future];
@@ -75,8 +81,10 @@ or a paste at a time, then hands over to the edits made before this one.
       // The next input starts a state of its own.
       last = { kind: "", at: 0 };
     } else if (!forth) {
+      // The field leaves with its history: what redo would have returned to goes with the hand-over.
+      const typed = given(future[0] ?? field.value);
       end(field, "stay");
-      onpast?.();
+      onpast?.(typed);
     }
   }
 
@@ -85,8 +93,7 @@ or a paste at a time, then hands over to the edits made before this one.
     if (done) return;
     done = true;
 
-    // A pasted text can break a line that Enter cannot.
-    ondone(breaks ? field.value : field.value.replace(/\s*[\r\n]+\s*/g, " "), move);
+    ondone(given(field.value), move);
   }
 
   function onkeydown(event: KeyboardEvent & { currentTarget: Field }) {

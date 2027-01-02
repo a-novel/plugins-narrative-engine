@@ -48,23 +48,37 @@ function changeScenes(content: Content, change: (scenes: Scene[]) => Scene[]): C
   return { ...content, beats: content.beats.map(changed) };
 }
 
-/** Adds an untitled beat at an index, with one untitled scene. `id` and `scene` are their new IDs. */
+/**
+ * Adds an untitled beat at an index, with one untitled scene. `id` and `scene` are their new IDs.
+ * A composer that holds as many beats as the schema takes stays as it is.
+ */
 export function addBeat(content: Content, index: number, id: string, scene: string): Content {
+  if (content.beats.length >= LIMITS.items) return content;
+
   const beat: Beat = { id, title: "", description: "", scenes: [{ id: scene, title: "", description: "", cells: [] }] };
 
   return { ...content, beats: insert(content.beats, index, beat) };
 }
 
-/** Adds an untitled scene to a beat, at an index of its scenes. `id` is its new ID. */
+/**
+ * Adds an untitled scene to a beat, at an index of its scenes. `id` is its new ID. A beat that
+ * holds as many scenes as the schema takes stays as it is.
+ */
 export function addScene(content: Content, beat: string, index: number, id: string): Content {
   const scene: Scene = { id, title: "", description: "", cells: [] };
-  const added = (into: Beat) => ({ ...into, scenes: insert(into.scenes, index, scene) });
+  const added = (into: Beat) =>
+    into.scenes.length < LIMITS.items ? { ...into, scenes: insert(into.scenes, index, scene) } : into;
 
   return { ...content, beats: update(content.beats, beat, added) };
 }
 
-/** Adds an unnamed layer of a kind under the others. `id` is its new ID. */
+/**
+ * Adds an unnamed layer of a kind under the others. `id` is its new ID. A composer that holds as
+ * many layers as the schema takes stays as it is.
+ */
 export function addLayer(content: Content, kind: Layer["kind"], id: string): Content {
+  if (content.layers.length >= LIMITS.layers) return content;
+
   return { ...content, layers: [...content.layers, { id, kind, name: "" }] };
 }
 

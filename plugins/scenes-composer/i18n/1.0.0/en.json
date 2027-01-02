@@ -287,7 +287,8 @@
         "undo": "Undo",
         "retry": "Try again",
         "save": "Save",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "waits": "Save or cancel your changes before adding."
       },
       "beats": {
         "untitled": "Beat {{position}}",

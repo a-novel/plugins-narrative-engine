@@ -25,12 +25,16 @@ export interface Composer {
    */
   start(name: Preset): void;
 
-  /** Adds a beat at an index and returns its ID. */
-  addBeat(index: number): string;
+  /**
+   * Adds a beat at an index and returns its ID. An addition reads the content as it is when it is
+   * made: a composer, or a beat, that holds as many items as the schema takes adds none, and
+   * returns nothing.
+   */
+  addBeat(index: number): string | undefined;
   /** Adds a scene to a beat, at an index of its scenes, and returns its ID. */
-  addScene(beat: string, index: number): string;
+  addScene(beat: string, index: number): string | undefined;
   /** Adds a layer under the others and returns its ID. */
-  addLayer(kind: Layer["kind"]): string;
+  addLayer(kind: Layer["kind"]): string | undefined;
 
   /** Gives a beat or a scene its title and what describes it, as one edit. */
   editBeat(id: string, heading: edits.Heading): void;
@@ -60,6 +64,11 @@ export interface Composer {
 
   /** Writes the text a layer holds for a scene. */
   writeCell(scene: string, layer: string, kind: edits.TextKind, text: string): void;
+  /**
+   * Keeps a text that was typed in a card, then taken back in its field before it was written:
+   * `redo` writes it. As an edit does, it leaves nothing else for `redo` to give back.
+   */
+  unwriteCell(scene: string, layer: string, kind: edits.TextKind, text: string): void;
 }
 
 /** How many edits a composer can take back. */
@@ -129,12 +138,12 @@ export function createComposer(host: Host): Composer {
   /**
    * Shows an edit at once, saves it, and keeps the content before it for `undo`. `told` tells a
    * deletion. `resizes` names the item an edit resizes: the sizes one item takes in a row are one
-   * entry of the history.
+   * entry of the history. Tells whether the edit changed anything.
    */
-  function apply(next: Content, { told, resizes }: { told?: string; resizes?: string } = {}) {
+  function apply(next: Content, { told, resizes }: { told?: string; resizes?: string } = {}): boolean {
     // An edit that changes nothing, such as a size already at its limit, is none: nothing is saved,
     // and undo has nothing more to take back.
-    if (same(content!, next)) return;
+    if (same(content!, next)) return false;
 
     const now = Date.now();
     const joins = resizes !== undefined && resized?.item === resizes && now - resized.at < MERGED;
@@ -146,6 +155,8 @@ export function createComposer(host: Host): Composer {
     resized = resizes === undefined ? undefined : { item: resizes, at: now };
     future.length = 0;
     show(next, told);
+
+    return true;
   }
 
   /** Moves the content one entry along the history: from `from`, which loses it, towards `to`. */
@@ -164,12 +175,11 @@ export function createComposer(host: Host): Composer {
     void save();
   }
 
-  /** Applies an edit that adds an item, and returns the ID it gave the item. */
-  function add(edit: (content: Content, id: string) => Content): string {
+  /** Applies an edit that adds an item, and returns the ID it gave the item when there was room for it. */
+  function add(edit: (content: Content, id: string) => Content): string | undefined {
     const id = crypto.randomUUID();
-    apply(edit(content!, id));
 
-    return id;
+    return apply(edit(content!, id)) ? id : undefined;
   }
 
   load();
@@ -219,5 +229,12 @@ export function createComposer(host: Host): Composer {
     redo: () => travel(future, past),
 
     writeCell: (scene, layer, kind, text) => apply(edits.writeCell(content!, scene, layer, kind, text)),
+    unwriteCell: (scene, layer, kind, text) => {
+      const typed = edits.writeCell(content!, scene, layer, kind, text);
+      if (same(content!, typed)) return;
+
+      future.length = 0;
+      future.push(typed);
+    },
   };
 }

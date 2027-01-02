@@ -37,16 +37,23 @@ no beat, then its timeline.
 
   let root = $state<HTMLElement>();
 
-  // The button that takes a deletion back leaves with its message. The timeline takes the focus it
-  // held, through the header or the card the Tab key reaches, so the keys go on from there.
-  async function takeBack() {
-    composer.undo();
+  // Undo and redo can remove what holds the focus: the header they take away, or the button of a
+  // message that leaves with it. The focus then falls out of the composer, and the keys with it. The
+  // timeline takes it once it is drawn, through the header or the card the Tab key reaches, as it
+  // does for what leaves inside it.
+  async function keepFocus() {
     await tick();
-    root?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
+    if (!root?.matches(":focus-within")) root?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
+  }
+
+  function takeBack() {
+    composer.undo();
+    void keepFocus();
   }
 
   // Undo and redo act on the whole composer, whatever holds the focus inside it. A field keeps the
-  // keys: the field of a card takes its own typing back first, and a dialog holds nothing saved yet.
+  // keys: the field of a card takes its own typing back first, then hands over, and a dialog holds
+  // nothing saved yet.
   function onkeydown(event: KeyboardEvent) {
     const key = event.key.toLowerCase();
     if (!(event.ctrlKey || event.metaKey) || event.altKey || (key !== "z" && key !== "y")) return;
@@ -55,6 +62,7 @@ no beat, then its timeline.
     event.preventDefault();
     if (key === "y" || event.shiftKey) composer.redo();
     else composer.undo();
+    void keepFocus();
   }
 </script>
 

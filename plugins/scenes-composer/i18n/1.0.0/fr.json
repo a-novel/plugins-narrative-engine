@@ -287,7 +287,8 @@
         "undo": "Annuler",
         "retry": "Réessayer",
         "save": "Enregistrer",
-        "cancel": "Annuler"
+        "cancel": "Annuler",
+        "waits": "Enregistrez ou annulez vos modifications avant d'ajouter."
       },
       "beats": {
         "untitled": "Temps fort {{position}}",

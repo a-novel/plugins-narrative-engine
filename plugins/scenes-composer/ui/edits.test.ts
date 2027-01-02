@@ -140,6 +140,18 @@ describe("addBeat", () => {
       scenes: [{ id: other, title: "", description: "", cells: [] }],
     });
   });
+
+  it("adds nothing to a composer that holds as many beats as the schema takes", () => {
+    const beats = Array.from({ length: LIMITS.items }, () => ({
+      id: nextId(),
+      title: "",
+      description: "",
+      scenes: [],
+    }));
+    const full: Content = { ...STORY, beats };
+
+    expect(addBeat(full, 0, added!, other!)).toBe(full);
+  });
 });
 
 describe("addScene", () => {
@@ -155,6 +167,28 @@ describe("addScene", () => {
     // The other beat is the object it was, so the timeline redraws one beat.
     expect(next.beats[1]).toBe(second);
   });
+
+  it("adds nothing to a beat that holds as many scenes as the schema takes", () => {
+    const scenes = Array.from({ length: LIMITS.items }, () => ({
+      id: nextId(),
+      title: "",
+      description: "",
+      cells: [],
+    }));
+    const full: Content = { ...STORY, beats: [{ ...first, scenes }, second] };
+
+    expect(addScene(full, setup!, 0, added!).beats).toEqual(full.beats);
+    // The limit is the one of each beat: another beat still takes a scene.
+    expect(addScene(full, climax!, 0, added!).beats[1]!.scenes).toHaveLength(2);
+  });
+
+  // An undo can take a beat away under the menu that adds to it: every beat is then the object it was,
+  // which is how the composer tells an edit that changed nothing.
+  it("adds nothing to a beat that is gone", () => {
+    const next = addScene(STORY, nextId(), 0, added!);
+
+    expect(next.beats.every((beat, index) => beat === STORY.beats[index])).toBe(true);
+  });
 });
 
 describe("addLayer", () => {
@@ -163,6 +197,13 @@ describe("addLayer", () => {
 
     expect(next.layers).toEqual([...STORY.layers, { id: added, kind, name: "" }]);
     expect(next.beats).toBe(STORY.beats);
+  });
+
+  it("adds nothing to a composer that holds as many layers as the schema takes", () => {
+    const layers = Array.from({ length: LIMITS.layers }, () => ({ id: nextId(), kind: "notes" as const, name: "" }));
+    const full: Content = { ...STORY, layers };
+
+    expect(addLayer(full, "notes", added!)).toBe(full);
   });
 });
 

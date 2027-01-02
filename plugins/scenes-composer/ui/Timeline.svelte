@@ -152,7 +152,7 @@ of the layers over the cards.
   const dialog = createOpenController({
     // The dialog gives the focus back to what opened it, which may be gone. The header or the card it
     // edits takes it instead, so the arrow keys go on from there.
-    onOpenChange: (open) => void (open || tick().then(() => edited && stopOf(edited.id)?.focus())),
+    onOpenChange: (open) => void (open || tick().then(() => edited && focus(edited.id))),
   });
 
   // The header or the card whose menu is open, and where the menu opens: under the pointer, or under
@@ -163,7 +163,7 @@ of the layers over the cards.
     // The menu gives the focus back to its anchor, which is no place to go on from.
     onOpenChange: (open) => {
       if (open) return;
-      void tick().then(() => editing === undefined && !dialog.state.open && chosen && stopOf(chosen.key)?.focus());
+      void tick().then(() => editing === undefined && !dialog.state.open && chosen && focus(chosen.key));
     },
   });
 
@@ -232,22 +232,53 @@ of the layers over the cards.
 
   const stopOf = (key: string) => grid?.querySelector<HTMLElement>(`[data-key="${key}"]`);
 
+  /** Keeps a header or a card a box shows: a narrow one leaves most of them out of view. */
+  const inView = (stop: HTMLElement | null | undefined) => (stop?.checkVisibility() ? stop : undefined);
+
+  /**
+   * Gives the focus to the header or the card of a key. When an undo took it away, the one the Tab
+   * key reaches takes the focus, which never stays on what leaves: a field, or the anchor of a menu.
+   */
+  const focus = (key: string) => (stopOf(key) ?? reached)?.focus();
+
   /** Finds where a key moves the focus to from a header or a card. */
   function beside(stop: HTMLElement, key: string): HTMLElement | null | undefined {
     const row = Number(stop.dataset.row);
     const start = Number(stop.dataset.col);
     const end = start + Number(stop.dataset.span ?? 1) - 1;
-    const across = Math.min(Math.max(column, start), end);
+    // The way up or down keeps to a column of what holds the focus: the one a narrow box shows, which
+    // a beat can hold while the focus last stood in another, or the one the focus last stood in.
+    const across = Math.min(Math.max(narrow ? shown : column, start), end);
+    // A narrow box shows two columns at most, the names of the layers and one scene: where one holds
+    // nothing in view on a row, the way up or down takes the other.
+    const line = (to: number) =>
+      narrow ? (inView(stopAt(to, across)) ?? inView(stopAt(to, across === 0 ? shown : 0))) : stopAt(to, across);
     const inRow = Array.from(grid?.querySelectorAll<HTMLElement>(`[data-row="${row}"]`) ?? []);
 
     if (key === "ArrowLeft") return stopAt(row, start - 1);
     if (key === "ArrowRight") return stopAt(row, end + 1);
-    if (key === "ArrowUp") return stopAt(row - 1, across);
-    if (key === "ArrowDown") return stopAt(row + 1, across);
+    if (key === "ArrowUp") return line(row - 1);
+    if (key === "ArrowDown") return line(row + 1);
     if (key === "Home") return inRow[0];
     if (key === "End") return inRow.at(-1);
 
     return undefined;
+  }
+
+  /**
+   * Moves the focus across a narrow box, which shows one scene at a time: the move shows the scene
+   * it leads to, and keeps the row. The names of the layers, when they show, stand before the first
+   * scene and over the one in view, which is where the way back from a name leads.
+   */
+  async function cross(stop: HTMLElement, key: string) {
+    const row = Number(stop.dataset.row);
+    const from = stop.dataset.col === "0" ? 0 : shown;
+    const to = { ArrowLeft: from - 1, ArrowRight: from === 0 ? shown : from + 1, Home: 1, End: columns }[key]!;
+    if (to < 0 || to > columns || !stopAt(row, to)) return;
+
+    if (to > 0) current = to;
+    await tick();
+    inView(stopAt(row, to))?.focus();
   }
 
   /** Starts the edit of the card of a key, once it is drawn. */
@@ -263,12 +294,11 @@ of the layers over the cards.
     if (move === undefined) return;
 
     await tick();
+    // The undo a field hands over can take the scene of its card away.
     const stop = stopOf(key);
-    if (!stop) return;
-
-    const next = move === "stay" ? stop : (beside(stop, move === "next" ? "ArrowRight" : "ArrowLeft") ?? stop);
-    next.focus();
-    if (next !== stop && next.matches(".cell[data-key]")) editing = next.dataset.key;
+    const next = stop && move !== "stay" ? beside(stop, move === "next" ? "ArrowRight" : "ArrowLeft") : undefined;
+    (next ?? stop ?? reached)?.focus();
+    if (next?.matches(".cell[data-key]")) editing = next.dataset.key;
   }
 
   /** Deletes the item of a header, then gives the focus to the header that takes its place. */
@@ -288,7 +318,7 @@ of the layers over the cards.
 
     composer.deleteCell(card.scene.id, card.layer.id, fill(text.cells.deleted, card.names));
     await tick();
-    stopOf(key)?.focus();
+    focus(key);
   }
 
   /**
@@ -324,7 +354,10 @@ of the layers over the cards.
    * Opens the dialog of an item that was just added, once it is drawn. A narrow box moves to the
    * column of a new beat or scene, which it would otherwise leave out of view.
    */
-  async function added(id: string) {
+  async function added(id: string | undefined) {
+    // A list that is full takes nothing more: nothing was added, so nothing opens.
+    if (id === undefined) return;
+
     await tick();
     const col = Number(stopOf(id)?.dataset.col ?? 0);
     if (col > 0) current = col;
@@ -495,6 +528,18 @@ of the layers over the cards.
       : []
   );
 
+  // The fields of the open dialog as it drew them, and whether a writer has changed them since.
+  let drawn = "";
+  let drafted = $state(false);
+
+  /** Reads every field of a dialog, to tell a draft from what the dialog opened on. */
+  const fields = (form: HTMLFormElement) => JSON.stringify(Array.from(new FormData(form)));
+
+  function draw(form: HTMLFormElement) {
+    drawn = fields(form);
+    drafted = false;
+  }
+
   // A new layer opens its dialog, where it takes a name and a color.
   const addedLayers = $derived<ActionMenuItem[]>(
     ADDED.map((kind) => ({ id: kind, label: text.layers.kinds[kind], onSelect: () => added(composer.addLayer(kind)) }))
@@ -566,12 +611,9 @@ of the layers over the cards.
 
     if ((event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && openMenu(event)) return;
 
-    // A narrow box shows one column: a move across shows the next one, and keeps the row.
-    if (narrow && (event.key === "ArrowLeft" || event.key === "ArrowRight") && stop.dataset.col !== "0") {
+    if (narrow && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
       event.preventDefault();
-      const row = Number(stop.dataset.row);
-      turn(event.key === "ArrowRight" ? 1 : -1);
-      void tick().then(() => stopAt(row, shown)?.focus());
+      void cross(stop, event.key);
 
       return;
     }
@@ -938,7 +980,10 @@ of the layers over the cards.
                             if (wrote !== held) composer.writeCell(scene.id, layer.id, kind, wrote);
                             void leave(key, move);
                           }}
-                          onpast={composer.undo}
+                          onpast={(typed) => {
+                            if (typed !== held) composer.unwriteCell(scene.id, layer.id, kind, typed);
+                            composer.undo();
+                          }}
                         />
                       {:else if cell?.kind === "script"}
                         {const { excerpt, count } = $derived(script(cell))}
@@ -952,7 +997,15 @@ of the layers over the cards.
                 {/if}
               </div>
             {:else}
-              <div class={["cell last", { shown: shown === starts[index]!.column }]} role="gridcell"></div>
+              <!-- A beat without a scene keeps a place on each track, which the arrows cross to reach
+                   the layers. -->
+              <div
+                class={["cell last empty", { shown: shown === starts[index]!.column }]}
+                role="gridcell"
+                tabindex="-1"
+                data-row={line + 2}
+                data-col={starts[index]!.column}
+              ></div>
             {/each}
           {/each}
           <div class="end" role="presentation"></div>
@@ -964,6 +1017,8 @@ of the layers over the cards.
       <div class="add" role="gridcell">
         <ActionMenu label={text.layers.add} items={addedLayers} controller={layerMenu} align="start">
           {#snippet trigger(attributes)}
+            <!-- The arrows move across the grid: the way up leaves the button, whose menu opens on
+                 the way down. -->
             <Button
               {...attributes}
               variant="ghost"
@@ -973,6 +1028,7 @@ of the layers over the cards.
               data-row={foot}
               data-col="0"
               disabled={content.layers.length >= LIMITS.layers}
+              onkeydown={(event: KeyboardEvent) => event.key === "ArrowUp" || attributes.onkeydown(event)}
             >
               <Plus size="var(--icon-size-sm)" aria-hidden="true" />{text.layers.add}
             </Button>
@@ -1016,7 +1072,12 @@ of the layers over the cards.
 >
   {#if edited}
     {#key edited}
-      <form id={formId} onsubmit={save}>
+      <form
+        id={formId}
+        onsubmit={save}
+        oninput={(event) => (drafted = fields(event.currentTarget) !== drawn)}
+        {@attach draw}
+      >
         {#if edited.kind === "layer"}
           {const { layer, color } = $derived(edited)}
           <Field label={text.layers.name}>
@@ -1087,11 +1148,16 @@ of the layers over the cards.
 
       {#if options.length > 0}
         <div class="options">
+          {#if drafted && options.some((option) => option.id !== "delete")}
+            <p class="waits">{text.actions.waits}</p>
+          {/if}
           {#each options as option (option.id)}
+            <!-- An addition closes this dialog for the one of the new item, which would drop what the
+                 fields hold: it waits for a save or a cancel. A deletion takes the item with them. -->
             <Button
               variant="ghost"
               tone={option.tone ?? "neutral"}
-              disabled={option.disabled}
+              disabled={option.disabled || (drafted && option.id !== "delete")}
               onclick={() => {
                 dialog.close();
                 option.onSelect?.();
@@ -1289,11 +1355,17 @@ of the layers over the cards.
     max-inline-size: min(var(--layout-readable-measure), calc(100cqi - var(--side) - var(--size-6)));
   }
 
-  .title {
-    flex: 1;
+  /* A name keeps one line, and so does what a writer calls what a layer follows: the dialog of
+     either shows it whole. */
+  .title,
+  .kind {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .title {
+    flex: 1;
   }
 
   /* A beat and a scene name columns. */
@@ -1498,7 +1570,8 @@ of the layers over the cards.
     }
   }
 
-  .cell.empty[data-key]::after {
+  /* Every place without a card keeps the shape of one, which draws its focus. */
+  .cell.empty::after {
     flex: 1;
     border-radius: var(--radius-md);
     content: "";
@@ -1564,6 +1637,13 @@ of the layers over the cards.
 
   .options {
     margin-block-start: var(--space-8);
+  }
+
+  /* Why what a dialog adds is out of reach, while its fields hold a change. */
+  .waits {
+    margin: 0;
+    color: var(--color-text-muted);
+    font: var(--text-meta);
   }
 
   /* A narrow box shows one scene at a time, at its whole width, and never scrolls across: a finger

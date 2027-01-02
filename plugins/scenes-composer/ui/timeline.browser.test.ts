@@ -127,9 +127,12 @@ const cell = (view: Locator, layer: number, scene: number) =>
 /** Finds what scrolls the timeline, both ways. */
 const scroller = (view: Locator) => view.getByRole("grid").element().parentElement!;
 
+/** Finds what holds the focus inside the plugin. */
+const active = ({ target }: TestMount) => (target.getRootNode() as ShadowRoot).activeElement;
+
 /** Reads what holds the focus inside the plugin: the name of a field or of a header, its text otherwise. */
-function focused({ target }: TestMount): string | undefined {
-  const element = (target.getRootNode() as ShadowRoot).activeElement as Partial<HTMLInputElement> | null;
+function focused(mounted: TestMount): string | undefined {
+  const element = active(mounted) as Partial<HTMLInputElement> | null;
   const name = element?.getAttribute?.("aria-label") ?? element?.labels?.[0]?.textContent ?? element?.textContent;
 
   return name?.trim().replace(/\s+/g, " ");
@@ -1089,6 +1092,31 @@ describe("creating and deleting", () => {
       .toMatchObject({ kind: "notes", text: "Her job." });
   });
 
+  // A menu keeps the actions it opened with, and undo can fill the list while it is open.
+  it("adds nothing past what the schema takes, from a menu opened before undo filled the list", async () => {
+    const content = story();
+    const more = LIMITS.layers - content.layers.length;
+    content.layers.push(
+      ...Array.from({ length: more }, () => ({ id: crypto.randomUUID(), kind: "notes", name: "" }) as Layer)
+    );
+    const sets: Content[] = [];
+    const { view, saved } = await mount(content, { wrap: recording(sets) });
+    const adds = view.getByRole("button", { name: "Add a layer" });
+    await expect.element(adds).toBeDisabled();
+
+    await choose(view, view.getByRole("rowheader", { name: "Characters" }), "Delete");
+    await adds.click();
+    await expect.element(view.getByRole("menuitem", { name: "Notes" })).toBeVisible();
+    await userEvent.keyboard(UNDO);
+    await expect.poll(() => saved().layers).toHaveLength(LIMITS.layers);
+    await view.getByRole("menuitem", { name: "Notes" }).click();
+
+    await expect.element(view.getByRole("menu")).not.toBeInTheDocument();
+    await expect.element(view.getByRole("dialog")).not.toBeInTheDocument();
+    // The host refuses a layer too many, and every save after it: none was sent.
+    expect(sets.map((sent) => sent.layers.length)).toEqual([LIMITS.layers - 1, LIMITS.layers]);
+  });
+
   it("keeps what was just added when its dialog is cancelled", async () => {
     const { mounted, view, saved } = await mount(story());
 
@@ -1308,6 +1336,69 @@ describe("the keyboard", () => {
     expect(focused(mounted)).toBe("Add a beat");
   });
 
+  it("crosses the column of a beat without a scene, down to the layers and to what adds one", async () => {
+    const { mounted, view } = await mount();
+    const press = async (key: string) => (await userEvent.keyboard(`{${key}}`), focused(mounted));
+
+    await view.getByRole("button", { name: "Blank" }).click();
+    await choose(view, view.getByRole("columnheader", { name: "Scene 1" }), "Delete");
+    await expect.poll(() => focused(mounted)).toBe("Add a scene");
+
+    // The beat keeps a place on each track, which holds the focus as a place without a card does.
+    expect(await press("ArrowDown")).toBe("");
+    expect(await press("ArrowDown")).toBe("");
+    expect(await press("ArrowLeft")).toBe("Enriched scenes");
+    expect(await press("ArrowUp")).toBe("Scenes");
+    expect(await press("ArrowRight")).toBe("");
+    expect(await press("ArrowUp")).toBe("Add a scene");
+    expect(await press("ArrowUp")).toBe("Beat 1");
+
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowLeft}{ArrowDown}");
+    expect(focused(mounted)).toBe("Enriched scenes");
+    expect(await press("ArrowDown")).toBe("Add a layer");
+    expect(await press("ArrowUp")).toBe("Enriched scenes");
+  });
+
+  // A menu button opens on both ways. In a grid the way up is the grid's, or nothing leads back from
+  // the last row.
+  it("leaves what adds a layer on the way up, and opens its menu on the way down", async () => {
+    const { mounted, view } = await mount(story());
+    const press = async (key: string) => (await userEvent.keyboard(`{${key}}`), focused(mounted));
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowLeft}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(focused(mounted)).toBe("Links");
+    expect(await press("ArrowDown")).toBe("Add a layer");
+    expect(await press("ArrowUp")).toBe("Links");
+    await expect.element(view.getByRole("menu")).not.toBeInTheDocument();
+
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect.element(view.getByRole("menu", { name: "Add a layer" })).toBeVisible();
+  });
+
+  // The menu gives the focus back to the header it opened from. An undo can take that header away
+  // while the menu is open: nothing is added to what is gone, and the timeline takes the focus.
+  it("keeps the focus in the timeline when undo takes away the header of an open menu", async () => {
+    const before = story();
+    const { mounted, view, saved } = await mount(before);
+
+    await view.getByRole("button", { name: "Add a beat" }).click();
+    await expect.element(view.getByRole("dialog", { name: "Edit the beat" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => focused(mounted)).toBe("Beat 3");
+
+    await userEvent.keyboard("{Shift>}{F10}{/Shift}");
+    await expect.element(view.getByRole("menu", { name: "Actions on Beat 3" })).toBeVisible();
+    await userEvent.keyboard(UNDO);
+    await expect.poll(saved).toEqual(before);
+    await view.getByRole("menuitem", { name: "Add a scene", exact: true }).click();
+
+    await expect.element(view.getByRole("menu")).not.toBeInTheDocument();
+    await expect.poll(() => focused(mounted)).toBe("Setup");
+    await expect.element(view.getByRole("dialog")).not.toBeInTheDocument();
+    expect(saved()).toEqual(before);
+  });
+
   it.each(["{ContextMenu}", "{Shift>}{F10}{/Shift}"])("opens the menu of the header in focus with %s", async (keys) => {
     const { mounted, view, saved } = await mount(story());
 
@@ -1354,6 +1445,8 @@ describe("the keyboard", () => {
 
 describe("history", () => {
   const width = (content: Content, scene: number) => content.beats[0]!.scenes[scene]!.width;
+  /** Reads the texts the second scene holds, in the order they were written. */
+  const texts = (content: Content) => content.beats[0]!.scenes[1]!.cells.map((held) => "text" in held && held.text);
   const STEP = "{Alt>}{ArrowRight}{/Alt}";
 
   it.each([
@@ -1470,9 +1563,53 @@ describe("history", () => {
     await expect.poll(() => scenes(saved())).toEqual([[""], ["The storm"]]);
   });
 
+  // Undo can take away the header that holds the focus. The timeline takes the focus then, as it
+  // does from the button of a message.
+  it("keeps the focus in the composer when undo takes away the header that held it", async () => {
+    const { mounted, view, saved } = await mount(story());
+
+    await view.getByRole("button", { name: "Add a beat" }).click();
+    await expect.element(view.getByRole("dialog", { name: "Edit the beat" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => focused(mounted)).toBe("Beat 3");
+
+    await userEvent.keyboard(UNDO);
+    await expect.poll(() => saved().beats).toHaveLength(2);
+    await expect.poll(() => focused(mounted)).toBe("Setup");
+    await userEvent.keyboard(REDO);
+
+    await expect.poll(() => saved().beats).toHaveLength(3);
+  });
+
+  // The field of a card hands undo over once it has no typing left, and leaves with its scene.
+  it("keeps the focus in the composer when undo takes away the scene of the card being edited", async () => {
+    const before = story();
+    const { mounted, view, saved } = await mount(before);
+
+    await choose(view, view.getByRole("columnheader", { name: "The storm" }), "Add a scene after");
+    await expect.element(view.getByRole("dialog", { name: "Edit the scene" })).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => focused(mounted)).toBe("Scene 4");
+    await cell(view, 0, 3).click();
+    await expect.element(field(view)).toBeVisible();
+
+    await userEvent.keyboard(UNDO);
+    await expect.poll(saved).toEqual(before);
+    await expect.poll(() => focused(mounted)).toBe("Setup");
+    await userEvent.keyboard(REDO);
+
+    await expect
+      .poll(() => scenes(saved()))
+      .toEqual([
+        ["The last ferry", ""],
+        ["The storm", ""],
+      ]);
+  });
+
   it("takes the typing of a card back a word at a time, then ends the edit and undoes the edit before it", async () => {
     const before = story();
-    const { view, saved } = await mount(before);
+    const sets: Content[] = [];
+    const { view, saved } = await mount(before, { wrap: recording(sets) });
 
     await cell(view, 0, 1).click();
     await write(view, "A letter arrives.");
@@ -1492,6 +1629,15 @@ describe("history", () => {
 
     await expect.element(field(view)).not.toBeInTheDocument();
     await expect.poll(saved).toEqual(before);
+
+    // The field left with its own history: redo gives the first card again, then what the field held,
+    // which the host never received before.
+    expect(sets.flatMap(texts)).not.toContain("Night falls");
+    await userEvent.keyboard(REDO);
+    await expect.poll(() => texts(saved())).toEqual(["A letter arrives."]);
+    await userEvent.keyboard(REDO);
+    await expect.poll(() => texts(saved())).toEqual(["A letter arrives.", "Night falls"]);
+    await expect.element(cell(view, 2, 1)).toHaveTextContent("Night falls");
   });
 
   it("leaves undo to the browser in the fields of a dialog", async () => {
@@ -1988,6 +2134,36 @@ describe("a narrow box", () => {
     await expect.element(header(view, "The last ferry")).not.toBeInTheDocument();
   });
 
+  // An addition closes the dialog for the one of the new item, which would drop what its fields hold.
+  it("keeps what a dialog holds unsaved: what it adds waits for a save or a cancel", async () => {
+    const { view, saved } = await phone();
+    const title = view.getByRole("textbox", { name: "Title" });
+    const after = view.getByRole("button", { name: "Add a scene after" });
+
+    await header(view, "The last ferry").click();
+    await expect.element(after).toBeEnabled();
+
+    await title.fill("The crossing");
+    await expect.element(after).toBeDisabled();
+    await expect.element(view.getByRole("button", { name: "Add a scene before" })).toBeDisabled();
+    await expect.element(view.getByText("Save or cancel your changes before adding.")).toBeVisible();
+    // A deletion takes the scene with what the dialog holds for it.
+    await expect.element(view.getByRole("button", { name: "Delete" })).toBeEnabled();
+
+    // A text put back as it was is no draft.
+    await title.fill("The last ferry");
+    await expect.element(after).toBeEnabled();
+    await expect.element(view.getByText("Save or cancel your changes before adding.")).not.toBeInTheDocument();
+
+    await title.fill("The crossing");
+    await view.getByRole("button", { name: "Save" }).click();
+    await header(view, "The crossing").click();
+    await after.click();
+    await submit(view, { Title: "The letter" });
+
+    await expect.poll(() => scenes(saved())).toEqual([["The crossing", "The letter", ""], ["The storm"]]);
+  });
+
   it("deletes from a dialog, and takes the deletion back", async () => {
     const before = story();
     const { view, saved } = await phone(before);
@@ -2033,5 +2209,137 @@ describe("a narrow box", () => {
 
     await expect.element(view.getByRole("dialog", { name: "Scenes, Scene 2" })).toBeVisible();
     await expect.element(field(view)).not.toBeInTheDocument();
+  });
+
+  // A beat holds the focus while the box moves across its scenes: the way down follows the box.
+  it("moves down from a beat to the scene in view, whatever scene the focus came from", async () => {
+    const { mounted, view } = await phone();
+    await expect.element(header(view, "The last ferry")).toBeVisible();
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.element(header(view, "Scene 2")).toBeVisible();
+    await expect.poll(() => focused(mounted)).toBe("Setup");
+
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => focused(mounted)).toBe("Scene 2");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+
+    await expect.element(view.getByRole("dialog", { name: "Scenes, Scene 2" })).toBeVisible();
+  });
+
+  it("shows the first and the last scene with Home and End, and keeps the row", async () => {
+    const { mounted, view } = await phone();
+    await expect.element(header(view, "The last ferry")).toBeVisible();
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}{End}");
+    await expect.poll(() => focused(mounted)).toBe("The storm");
+    await expect.element(header(view, "The storm")).toBeVisible();
+
+    await userEvent.keyboard("{ArrowDown}{Home}");
+    await expect.poll(() => focused(mounted)).toBe("Mara waits for a passenger.");
+    await expect.element(header(view, "The last ferry")).toBeVisible();
+  });
+
+  // The names show over the scene in view, and stand before the first scene as in a wide box.
+  it("moves between the name of a layer and the card in view, whatever scene shows", async () => {
+    const { mounted, view } = await phone();
+
+    // A dialog gives the focus back to the name it opened from.
+    await view.getByRole("button", { name: "Names of the layers" }).click();
+    await view.getByRole("rowheader", { name: "Scenes" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => focused(mounted)).toBe("Scenes");
+
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => focused(mounted)).toBe("Mara waits for a passenger.");
+    await userEvent.keyboard("{ArrowLeft}");
+    await expect.poll(() => focused(mounted)).toBe("Scenes");
+
+    await next(view).click();
+    await expect.element(header(view, "Scene 2")).toBeVisible();
+    await view.getByRole("rowheader", { name: "Characters" }).click();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => focused(mounted)).toBe("Characters");
+
+    await userEvent.keyboard("{ArrowRight}");
+    await expect.poll(() => active(mounted)).toBe(cell(view, 2, 0).element());
+    await expect.element(header(view, "Scene 2")).toBeVisible();
+  });
+
+  it("reaches what adds a layer from the last track, and comes back to the card in view", async () => {
+    const { mounted, view } = await phone();
+    await expect.element(header(view, "The last ferry")).toBeVisible();
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    await expect.poll(() => active(mounted)).toBe(cell(view, 3, 0).element());
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => focused(mounted)).toBe("Add a layer");
+
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(() => active(mounted)).toBe(cell(view, 3, 0).element());
+  });
+
+  it("crosses the column of a beat without a scene, down to what adds a layer", async () => {
+    const content = story();
+    content.beats[1]!.scenes = [];
+    const { mounted, view } = await phone(content);
+    await expect.element(header(view, "The last ferry")).toBeVisible();
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowRight}{ArrowRight}");
+    await expect.poll(() => focused(mounted)).toBe("Beat 2");
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => focused(mounted)).toBe("Add a scene");
+
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => active(mounted)).toBe(cell(view, 0, 0).element());
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    await expect.poll(() => focused(mounted)).toBe("Add a layer");
+  });
+
+  // The Tab key reaches the timeline through one header or card, which a swipe can take out of view.
+  it("reaches the scene in view with the Tab key after a swipe", async () => {
+    const { mounted, view } = await phone();
+    const before = document.body.insertBefore(document.createElement("button"), document.body.firstChild);
+    onTestFinished(() => before.remove());
+
+    await userEvent.tab();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect.poll(() => focused(mounted)).toBe("The last ferry");
+    await userEvent.tab({ shift: true });
+    expect(document.activeElement).toBe(before);
+
+    swipe(cell(view, 0, 0), -100);
+    await expect.element(header(view, "Scene 2")).toBeVisible();
+    swipe(cell(view, 0, 0), -100);
+    await expect.element(header(view, "The storm")).toBeVisible();
+
+    await userEvent.tab();
+    await expect.poll(() => focused(mounted)).toBe("Beat 2");
+  });
+
+  it("keeps a long type of layer on one line inside the name of its layer, and whole in its dialog", async () => {
+    const content = story();
+    // 66 characters, with no place to break.
+    const type = `${"Foreshadowing".repeat(5)}s`;
+    content.layers[2]!.label = type;
+    const { view } = await phone(content);
+
+    await view.getByRole("button", { name: "Names of the layers" }).click();
+    const name = view.getByRole("rowheader", { name: "Characters" });
+    await expect.element(name).toBeVisible();
+
+    const [shown, over] = [box(name.getByText(type)), box(name.getByText("Characters"))];
+    expect(scroller(view).scrollWidth).toBe(scroller(view).clientWidth);
+    expect(shown.right).toBeLessThanOrEqual(box(name).right);
+    // One line, in a smaller text than the name over it.
+    expect(shown.height).toBeLessThanOrEqual(over.height);
+    expect(box(name).bottom).toBeLessThanOrEqual(box(view.getByRole("rowheader", { name: "Links" })).top);
+
+    await name.click();
+    await expect.element(view.getByRole("textbox", { name: "Type" })).toHaveValue(type);
   });
 });
