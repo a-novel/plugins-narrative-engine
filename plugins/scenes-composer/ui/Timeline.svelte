@@ -22,7 +22,7 @@ of the layers over the cards.
   import { fill } from "./messages.ts";
   import type { Messages } from "./presets.ts";
 
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
 
   import {
     ActionMenu,
@@ -69,9 +69,7 @@ of the layers over the cards.
   // What a key stretches a column or a track by, in quarters of the base text size.
   const STEP = 8;
 
-  // The width of the box under which the timeline shows one scene at a time, in times the base text
-  // size, as the styles count it. And how far a finger travels across for a swipe, in pixels.
-  const NARROW = 48;
+  // How far a finger travels across for a swipe, in pixels.
   const SWIPE = 48;
 
   // Where each beat starts: its first column, and the scenes the story tells before it. A beat
@@ -100,10 +98,11 @@ of the layers over the cards.
   // The column the focus last stood in, which a move up to a beat and back down keeps.
   let column = 0;
 
-  // The width of the box, and whether it is narrow: the timeline then shows one column, `shown`,
-  // which follows the story when columns come and go.
-  let width = $state(0);
-  const narrow = $derived(width > 0 && width < NARROW * rem());
+  // Whether the box is narrow, which the styles alone decide: the buttons that turn the scenes take
+  // no room in a wide one. The timeline then shows one column, `shown`, which follows the story when
+  // columns come and go.
+  let turns = $state(0);
+  const narrow = $derived(turns > 0);
   let current = $state(1);
   const shown = $derived(Math.min(Math.max(current, 1), columns));
   // Whether a narrow box shows the names of the layers over the cards.
@@ -232,14 +231,21 @@ of the layers over the cards.
 
   const stopOf = (key: string) => grid?.querySelector<HTMLElement>(`[data-key="${key}"]`);
 
-  /** Keeps a header or a card a box shows: a narrow one leaves most of them out of view. */
-  const inView = (stop: HTMLElement | null | undefined) => (stop?.checkVisibility() ? stop : undefined);
+  /**
+   * Keeps what can take the focus: a narrow box leaves most headers and cards out of view, and an
+   * action is disabled once its list is full.
+   */
+  const reachable = (stop: HTMLElement | null | undefined) =>
+    stop?.checkVisibility() && !stop.matches(":disabled") ? stop : undefined;
 
   /**
-   * Gives the focus to the header or the card of a key. When an undo took it away, the one the Tab
-   * key reaches takes the focus, which never stays on what leaves: a field, or the anchor of a menu.
+   * Gives the focus to the first of these that can take it, or else to the one the Tab key reaches:
+   * the focus never stays on what leaves, such as a field or the anchor of a menu.
    */
-  const focus = (key: string) => (stopOf(key) ?? reached)?.focus();
+  const settle = (...stops: (HTMLElement | null | undefined)[]) => (stops.find(reachable) ?? reached)?.focus();
+
+  /** Gives the focus to the header or the card of a key, which an undo can have taken away. */
+  const focus = (key: string) => settle(stopOf(key));
 
   /** Finds where a key moves the focus to from a header or a card. */
   function beside(stop: HTMLElement, key: string): HTMLElement | null | undefined {
@@ -252,7 +258,7 @@ of the layers over the cards.
     // A narrow box shows two columns at most, the names of the layers and one scene: where one holds
     // nothing in view on a row, the way up or down takes the other.
     const line = (to: number) =>
-      narrow ? (inView(stopAt(to, across)) ?? inView(stopAt(to, across === 0 ? shown : 0))) : stopAt(to, across);
+      narrow ? (reachable(stopAt(to, across)) ?? reachable(stopAt(to, across === 0 ? shown : 0))) : stopAt(to, across);
     const inRow = Array.from(grid?.querySelectorAll<HTMLElement>(`[data-row="${row}"]`) ?? []);
 
     if (key === "ArrowLeft") return stopAt(row, start - 1);
@@ -260,7 +266,7 @@ of the layers over the cards.
     if (key === "ArrowUp") return line(row - 1);
     if (key === "ArrowDown") return line(row + 1);
     if (key === "Home") return inRow[0];
-    if (key === "End") return inRow.at(-1);
+    if (key === "End") return inRow.findLast(reachable);
 
     return undefined;
   }
@@ -278,7 +284,7 @@ of the layers over the cards.
 
     if (to > 0) current = to;
     await tick();
-    inView(stopAt(row, to))?.focus();
+    reachable(stopAt(row, to))?.focus();
   }
 
   /** Starts the edit of the card of a key, once it is drawn. */
@@ -296,9 +302,14 @@ of the layers over the cards.
     await tick();
     // The undo a field hands over can take the scene of its card away.
     const stop = stopOf(key);
-    const next = stop && move !== "stay" ? beside(stop, move === "next" ? "ArrowRight" : "ArrowLeft") : undefined;
-    (next ?? stop ?? reached)?.focus();
-    if (next?.matches(".cell[data-key]")) editing = next.dataset.key;
+    if (!stop || move === "stay") return settle(stop);
+
+    // The Tab key goes from card to card, past the place of a beat without a scene, which the arrows
+    // alone stop at. The way back ends at the name of the layer.
+    const cards = Array.from(grid!.querySelectorAll<HTMLElement>(`[data-row="${stop.dataset.row}"][data-key]`));
+    const next = reachable(cards[cards.indexOf(stop) + (move === "next" ? 1 : -1)]);
+    settle(next, stop);
+    if (next?.matches(".cell")) editing = next.dataset.key;
   }
 
   /** Deletes the item of a header, then gives the focus to the header that takes its place. */
@@ -308,7 +319,7 @@ of the layers over the cards.
 
     deletes();
     await tick();
-    (stopAt(row, col) ?? stopAt(row, col - 1) ?? stopAt(row - 1, col))?.focus();
+    settle(stopAt(row, col), stopAt(row, col - 1), stopAt(row - 1, col));
   }
 
   /** Deletes the card of a key, and leaves the focus where it stood. */
@@ -603,7 +614,9 @@ of the layers over the cards.
       const across = event.key === "ArrowLeft" || event.key === "ArrowRight";
       if (by !== undefined && across === stop.matches(".scene") && stop.matches(".scene, .layer")) {
         event.preventDefault();
-        (across ? stretchScene : stretchLayer)(key, by);
+        // A narrow box shows no size, and its layers stand as tall as the cards they cover: a step from
+        // there would change what a wide box shows.
+        if (!narrow) (across ? stretchScene : stretchLayer)(key, by);
       }
 
       return;
@@ -631,6 +644,9 @@ of the layers over the cards.
 
     const start = Number(stop.dataset.col);
     if (column < start || column >= start + Number(stop.dataset.span ?? 1)) column = start;
+    // A box that narrows during an edit, as a tablet that turns does, shows the scene of its card, which
+    // keeps the focus. The arrows alone change nothing here: every card reads what a narrow box shows.
+    if (!narrow && editing !== undefined) current = column;
 
     if (stop === reached) return;
     reached?.setAttribute("tabindex", "-1");
@@ -708,21 +724,39 @@ of the layers over the cards.
     drag = stretching = swipe = undefined;
   }
 
-  // The Tab key reaches the grid through one header or card. The first one in view stands in until
-  // the focus has been somewhere, and again when what it last reached is gone or out of view.
+  // The Tab key reaches the grid through one header or card: the last one that held the focus, or the
+  // first one that can take it. An edit, a turn to another scene or a narrower box can hide or disable
+  // what the key reaches, and what holds the focus. The focus then stays in the grid, where the keys
+  // of the composer still reach it: a button that turned to an end of the story leaves it to the other.
   $effect(() => {
     void [content, narrow, shown, named];
-    if (reached?.isConnected && reached.checkVisibility()) return;
+    if (!reachable(reached)) {
+      reached?.setAttribute("tabindex", "-1");
+      reached = Array.from(grid?.querySelectorAll<HTMLElement>("[data-row]") ?? []).find(reachable);
+      reached?.setAttribute("tabindex", "0");
+    }
 
-    reached?.setAttribute("tabindex", "-1");
-    reached = Array.from(grid?.querySelectorAll<HTMLElement>("[data-row]") ?? []).find((stop) =>
-      stop.checkVisibility()
-    );
-    reached?.setAttribute("tabindex", "0");
+    const held = grid?.querySelector<HTMLElement>(":focus");
+    if (held && !reachable(held))
+      untrack(() => settle(...(held.closest(".turn")?.querySelectorAll<HTMLElement>("button") ?? [])));
+  });
+
+  // Undo and redo reach the composer from an open menu, whose actions hold what it opened on: where an
+  // item stood, and how many there were. A menu closes rather than act on a content that is gone. The
+  // one that adds a layer gives the focus back to its button, unless the list is full.
+  $effect(() => {
+    void content;
+    untrack(() => {
+      menu.close();
+      if (!layerMenu.state.open) return;
+
+      layerMenu.close();
+      settle(stopAt(foot, 0));
+    });
   });
 </script>
 
-<div class="timeline" bind:clientWidth={width} onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
+<div class="timeline" onscroll={(event) => (scrolled = event.currentTarget.scrollTop > 0)}>
   <!-- svelte-ignore a11y_interactive_supports_focus: a grid gives the focus to one of its headers or cards. -->
   <div
     bind:this={grid}
@@ -860,7 +894,7 @@ of the layers over the cards.
       <div class="end" role="presentation"></div>
       <!-- A narrow box shows one scene: these move to the next one as a swipe does, and show the
            names of the layers over the cards. -->
-      <div class="turn" role="gridcell">
+      <div class="turn" role="gridcell" bind:clientWidth={turns}>
         <IconButton
           label={text.scenes.previous}
           variant="ghost"
@@ -983,6 +1017,7 @@ of the layers over the cards.
                           onpast={(typed) => {
                             if (typed !== held) composer.unwriteCell(scene.id, layer.id, kind, typed);
                             composer.undo();
+                            void leave(key, "stay");
                           }}
                         />
                       {:else if cell?.kind === "script"}
@@ -1665,6 +1700,7 @@ of the layers over the cards.
     .corner,
     .end,
     .tools,
+    .beat:is(:hover, :focus-within) .tools,
     .grip,
     :is(.beat, .scene, .described, .cell):not(.shown) {
       display: none;

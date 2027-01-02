@@ -142,21 +142,22 @@ export function deleteScene(content: Content, id: string): Content {
   return changeScenes(content, (scenes) => remove(scenes, id));
 }
 
+/** Takes what a layer holds out of a scene. A scene that holds nothing for the layer stays as it is. */
+const without = (scene: Scene, layer: string): Scene =>
+  scene.cells.some((cell) => cell.layer === layer)
+    ? { ...scene, cells: scene.cells.filter((cell) => cell.layer !== layer) }
+    : scene;
+
 /** Removes a layer with the cell every scene holds for it. */
 export function deleteLayer(content: Content, id: string): Content {
-  const without = (scene: Scene) =>
-    scene.cells.some((cell) => cell.layer === id)
-      ? { ...scene, cells: scene.cells.filter((cell) => cell.layer !== id) }
-      : scene;
+  const changed = changeScenes(content, (scenes) => scenes.map((scene) => without(scene, id)));
 
-  return { ...changeScenes(content, (scenes) => scenes.map(without)), layers: remove(content.layers, id) };
+  return { ...changed, layers: remove(content.layers, id) };
 }
 
 /** Removes what a layer holds for a scene. */
 export function deleteCell(content: Content, scene: string, layer: string): Content {
-  const without = (into: Scene) => ({ ...into, cells: into.cells.filter((cell) => cell.layer !== layer) });
-
-  return changeScenes(content, (scenes) => update(scenes, scene, without));
+  return changeScenes(content, (scenes) => update(scenes, scene, (from) => without(from, layer)));
 }
 
 /**
@@ -165,9 +166,9 @@ export function deleteCell(content: Content, scene: string, layer: string): Cont
  */
 export function writeCell(content: Content, scene: string, layer: string, kind: TextKind, text: string): Content {
   const written = (into: Scene) => {
-    const others = into.cells.filter((cell) => cell.layer !== layer);
+    const emptied = without(into, layer);
 
-    return { ...into, cells: text === "" ? others : [...others, { kind, layer, text }] };
+    return text === "" ? emptied : { ...emptied, cells: [...emptied.cells, { kind, layer, text }] };
   };
 
   return changeScenes(content, (scenes) => update(scenes, scene, written));

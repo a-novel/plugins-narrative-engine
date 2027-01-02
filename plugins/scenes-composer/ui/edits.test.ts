@@ -328,6 +328,15 @@ describe("deleteCell", () => {
     expect(next.beats[1]).toBe(second);
     expect(next.layers).toBe(STORY.layers);
   });
+
+  // The composer tells an edit from none by what it left as it was: a deletion of nothing would show
+  // its message, and leave redo nothing to give back.
+  it("leaves every scene as it was when the layer holds nothing for the one it names", () => {
+    const next = deleteCell(STORY, storm!, notes!);
+
+    expect(next.beats[0]).toBe(first);
+    expect(next.beats[1]).toBe(second);
+  });
 });
 
 describe("writeCell", () => {
@@ -351,7 +360,8 @@ describe("writeCell", () => {
     expect(cellsOf(writeCell(STORY, ferry!, notes!, "notes", ""), ferry!)).toEqual([
       { kind: "logline", layer: loglines, text: "Mara waits." },
     ]);
-    expect(cellsOf(writeCell(STORY, storm!, notes!, "notes", ""), storm!)).toEqual([]);
+    // Nothing was there to empty: the scene is the object it was.
+    expect(writeCell(STORY, storm!, notes!, "notes", "").beats[1]).toBe(second);
   });
 });
 

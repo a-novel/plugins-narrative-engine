@@ -40,10 +40,11 @@ no beat, then its timeline.
   // Undo and redo can remove what holds the focus: the header they take away, or the button of a
   // message that leaves with it. The focus then falls out of the composer, and the keys with it. The
   // timeline takes it once it is drawn, through the header or the card the Tab key reaches, as it
-  // does for what leaves inside it.
+  // does for what leaves inside it. An open menu is in the top layer, where `:focus-within` stops: only
+  // what holds the focus tells that it is in the composer.
   async function keepFocus() {
     await tick();
-    if (!root?.matches(":focus-within")) root?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
+    if (!root?.querySelector(":focus")) root?.querySelector<HTMLElement>('[role="grid"] [tabindex="0"]')?.focus();
   }
 
   function takeBack() {

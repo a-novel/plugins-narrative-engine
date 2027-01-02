@@ -135,6 +135,12 @@ export function createComposer(host: Host): Composer {
     );
   }
 
+  /** Keeps a content for `undo` to go back to. The oldest one leaves once the history is full. */
+  function keep(held: Content) {
+    past.push(held);
+    if (past.length > HISTORY) past.shift();
+  }
+
   /**
    * Shows an edit at once, saves it, and keeps the content before it for `undo`. `told` tells a
    * deletion. `resizes` names the item an edit resizes: the sizes one item takes in a row are one
@@ -147,10 +153,7 @@ export function createComposer(host: Host): Composer {
 
     const now = Date.now();
     const joins = resizes !== undefined && resized?.item === resizes && now - resized.at < MERGED;
-    if (!joins) {
-      past.push(content!);
-      if (past.length > HISTORY) past.shift();
-    }
+    if (!joins) keep(content!);
 
     resized = resizes === undefined ? undefined : { item: resizes, at: now };
     future.length = 0;
@@ -159,12 +162,12 @@ export function createComposer(host: Host): Composer {
     return true;
   }
 
-  /** Moves the content one entry along the history: from `from`, which loses it, towards `to`. */
-  function travel(from: Content[], to: Content[]) {
+  /** Moves the content one entry along the history, out of `from`. `keeps` takes the content it leaves. */
+  function travel(from: Content[], keeps: (left: Content) => void) {
     const next = from.pop();
     if (next === undefined || content === undefined) return;
 
-    to.push(content);
+    keeps(content);
     resized = undefined;
     show(next);
   }
@@ -225,8 +228,9 @@ export function createComposer(host: Host): Composer {
     },
     deleteCell: (scene, layer, told) => apply(edits.deleteCell(content!, scene, layer), { told }),
 
-    undo: () => travel(past, future),
-    redo: () => travel(future, past),
+    undo: () => travel(past, (left) => future.push(left)),
+    // What a field leaves for redo adds an entry to the history, which still keeps a hundred.
+    redo: () => travel(future, keep),
 
     writeCell: (scene, layer, kind, text) => apply(edits.writeCell(content!, scene, layer, kind, text)),
     unwriteCell: (scene, layer, kind, text) => {
